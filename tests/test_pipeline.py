@@ -316,6 +316,14 @@ def test_without_scripts_the_page_says_so_and_points_to_the_tables(run):
     assert "tables" in notice.group(1)
 
 
+def test_a_click_on_a_legend_does_not_hide_a_country(run):
+    # It did, without a word, and there was no way to do it or undo it with the keyboard.
+    charts = time_series_charts((run.site / "index.html").read_text(encoding="utf-8"))
+    for title, (_, layout, _) in charts.items():
+        clicks = [layout["legend"].get(key) for key in ("itemclick", "itemdoubleclick")]
+        assert clicks == [False, False], title
+
+
 def test_dashboard_carries_its_own_icon(run):
     # Without one, browsers ask for /favicon.ico at the root of the domain, which is a 404.
     head = (run.site / "index.html").read_text(encoding="utf-8").split("</head>")[0]

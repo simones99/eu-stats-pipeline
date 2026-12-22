@@ -435,7 +435,14 @@ def build_dashboard(warehouse: Path, geojson_path: Path) -> str:
         figure_trend.update_layout(
             margin={"l": 0, "r": 0, "t": 10, "b": 0},
             height=360,
-            legend={"orientation": "h", "yref": "container", "yanchor": "top", "y": 1},
+            legend={
+                "orientation": "h",
+                "yref": "container",
+                "yanchor": "top",
+                "y": 1,
+                "itemclick": False,
+                "itemdoubleclick": False,
+            },
         )
 
         note = f" {lagging} regions have no {year} value yet and are not shown." if lagging else ""
