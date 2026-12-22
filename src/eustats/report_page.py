@@ -1,0 +1,45 @@
+"""Web page of the quality report, published next to the dashboard."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from urllib.parse import quote
+
+from markdown_it import MarkdownIt
+
+from eustats.dashboard import ICON
+
+
+def build_report_page(report: str) -> str:
+    """HTML page of the report written in Markdown, so that the two cannot differ."""
+    markdown = MarkdownIt("commonmark", {"html": False}).enable("table")
+    return PAGE_TEMPLATE.format(icon=quote(ICON), report=markdown.render(report))
+
+
+PAGE_TEMPLATE = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Data quality report - EU regional statistics</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,{icon}">
+<style>
+  body {{ font-family: system-ui, sans-serif; max-width: 1100px; margin: 0 auto;
+         padding: 16px; color: #1f2933; background: #ffffff; }}
+  h2 {{ border-top: 1px solid #d9e2ec; padding-top: 16px; margin-top: 32px; }}
+  table {{ border-collapse: collapse; font-size: 0.85rem; font-variant-numeric: tabular-nums; }}
+  th, td {{ padding: 4px 10px; text-align: left; border-bottom: 1px solid #d9e2ec; }}
+</style>
+</head>
+<body>
+<main>
+{report}
+</main>
+</body>
+</html>
+"""
+
+
+def write_report_page(report: str, output: Path) -> None:
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(build_report_page(report), encoding="utf-8")

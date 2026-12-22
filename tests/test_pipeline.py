@@ -359,6 +359,18 @@ def test_the_values_of_the_bridge_are_written_right_of_their_bars(run):
     assert labels["x"] == pytest.approx(right_ends, abs=2)
 
 
+def test_the_quality_report_is_published_next_to_the_dashboard(run):
+    page = (run.site / "index.html").read_text(encoding="utf-8")
+    links = re.findall(r'<a href="([^"]+)">(?:data )?quality report</a>', page)
+    assert links == ["quality-report.html"] * 2  # introduction and footer
+    report = (run.site / links[0]).read_text(encoding="utf-8")
+    # The manifest identifies the files of this run, so the report describes the same data.
+    manifest = json.loads((run.raw_dir / "manifest.json").read_text(encoding="utf-8"))
+    checksums = [entry["sha256"][:12] for entry in manifest["files"]]
+    assert len(checksums) == 9
+    assert [value for value in checksums if f"<td>{value}</td>" not in report] == []
+
+
 def test_dashboard_carries_its_own_icon(run):
     # Without one, browsers ask for /favicon.ico at the root of the domain, which is a 404.
     head = (run.site / "index.html").read_text(encoding="utf-8").split("</head>")[0]
@@ -378,7 +390,6 @@ def test_dashboard_footer_gives_sources_and_copyright(run):
     assert "© European Union" in text
     assert "© EuroGeographics for the administrative boundaries" in text
     assert "https://github.com/simones99/eu-stats-pipeline" in text
-    assert "docs/quality-report.md" in text
     assert "docs/methodology.md" in text
     assert re.search(r"Data retrieved on \d{4}-\d{2}-\d{2}", text)
 

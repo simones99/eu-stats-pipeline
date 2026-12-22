@@ -581,7 +581,7 @@ PAGE_TEMPLATE = """<!doctype html>
 <main>
 <h1>EU regional statistics</h1>
 <p class="meta">Built by eu-stats-pipeline from Eurostat data. See the
-<a href="{repository}/blob/main/docs/quality-report.md">data quality report</a> and the
+<a href="quality-report.html">data quality report</a> and the
 <a href="{repository}/blob/main/docs/methodology.md">methodology note</a> for validation
 results and caveats.</p>
 <p class="notice">The charts are not shown: they need JavaScript and the Plotly library from
@@ -594,7 +594,7 @@ cdn.plot.ly. All their values are in the tables below.</p>
 <a href="https://ec.europa.eu/eurostat/about-us/policies/copyright">Eurostat copyright notice</a>.
 NUTS 2024 boundaries: © EuroGeographics for the administrative boundaries, distributed by
 <a href="https://ec.europa.eu/eurostat/web/gisco">GISCO</a>.</p>
-<p>Code, <a href="{repository}/blob/main/docs/quality-report.md">quality report</a>,
+<p>Code, <a href="quality-report.html">quality report</a>,
 <a href="{repository}/blob/main/docs/data-dictionary.md">data dictionary</a> and
 <a href="{repository}/blob/main/docs/methodology.md">methodology</a>:
 <a href="{repository}">{repository}</a>.</p>

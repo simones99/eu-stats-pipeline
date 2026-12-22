@@ -14,6 +14,7 @@ from eustats.dictionary import write_dictionary
 from eustats.ingest import ingest
 from eustats.load import load
 from eustats.quality import write_report
+from eustats.report_page import write_report_page
 from eustats.vtl import VtlEngineMissing, compare_with_sql
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -66,8 +67,10 @@ def run_dbt(paths: Paths) -> int:
 
 
 def report(paths: Paths) -> None:
-    write_report(
-        paths.warehouse, paths.dbt_target / "run_results.json", paths.docs / "quality-report.md"
+    quality_report = paths.docs / "quality-report.md"
+    write_report(paths.warehouse, paths.dbt_target / "run_results.json", quality_report)
+    write_report_page(
+        quality_report.read_text(encoding="utf-8"), paths.site / "quality-report.html"
     )
     write_dictionary(
         paths.dbt_target / "manifest.json", paths.warehouse, paths.docs / "data-dictionary.md"
