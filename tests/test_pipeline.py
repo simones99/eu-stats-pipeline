@@ -5,12 +5,15 @@ checks: the Netherlands and Portugal carry NUTS 2021 codes next to NUTS 2024 one
 and Poland has a declared break in series after the 2021 census.
 """
 
+import html
 import json
 import re
 import xml.etree.ElementTree as ET
 from urllib.parse import unquote
 
 import duckdb
+
+from eustats.dashboard import bridge_section
 
 
 def test_all_outputs_are_written(run):
@@ -91,20 +94,40 @@ def test_dashboard_sections_link_to_the_eurostat_dataset(run):
     assert "https://ec.europa.eu/eurostat/databrowser/view/demo_r_d3dens/default/table" in page
 
 
+def plotly_charts(page: str) -> list[tuple[list, dict, dict]]:
+    """Traces, layout and config of every Plotly chart, in page order."""
+    charts = []
+    decoder = json.JSONDecoder()
+    for call in page.split("Plotly.newPlot(")[1:]:
+        arguments = call.split("[", 1)[1]
+        traces, end = decoder.raw_decode("[" + arguments)
+        rest = arguments[end - 1 :].lstrip(", \n")
+        layout, end = decoder.raw_decode(rest)
+        config, _ = decoder.raw_decode(rest[end:].lstrip(", \n"))
+        charts.append((traces, layout, config))
+    return charts
+
+
 def time_series_charts(page: str) -> dict[str, tuple[list, dict, dict]]:
-    """Plotly traces, layout and config under each "EU27 and selected Member States"."""
+    """The chart under each "EU27 and selected Member States", by section title."""
     charts = {}
     for section in page.split("<h2>")[1:]:
         _, heading, chart = section.partition("<h3>EU27 and selected Member States</h3>")
         if heading:
-            arguments = chart.split("Plotly.newPlot(", 1)[1].split("[", 1)[1]
-            decoder = json.JSONDecoder()
-            traces, end = decoder.raw_decode("[" + arguments)
-            rest = arguments[end - 1 :].lstrip(", \n")
-            layout, end = decoder.raw_decode(rest)
-            config, _ = decoder.raw_decode(rest[end:].lstrip(", \n"))
-            charts[section.split("</h2>")[0]] = traces, layout, config
+            charts[section.split("</h2>")[0]] = plotly_charts(chart)[0]
     return charts
+
+
+def test_scrolling_the_page_over_a_chart_does_not_change_the_chart(run):
+    # A vertical swipe zoomed the line charts, and Poland went out of view. The wheel zoomed maps.
+    charts = plotly_charts((run.site / "index.html").read_text(encoding="utf-8"))
+    assert len(charts) == 8
+    for number, (traces, layout, config) in enumerate(charts):
+        assert config.get("scrollZoom") is False, number
+        assert layout.get("dragmode") is False, number
+        if traces[0]["type"] != "choropleth":
+            axes = [layout[axis].get("fixedrange") for axis in ("xaxis", "yaxis")]
+            assert axes == [True, True], number
 
 
 def test_time_series_legends_sit_above_the_plot_and_leave_it_the_full_width(run):
@@ -143,9 +166,107 @@ def test_time_series_do_not_rely_on_colour_alone(run):
         assert len(set(markers.values())) == len(traces), title
 
 
-def test_no_toolbar_covers_the_time_series_legends(run):
-    charts = time_series_charts((run.site / "index.html").read_text(encoding="utf-8"))
-    assert [config.get("displayModeBar") for _, _, config in charts.values()] == [False] * 3
+def test_no_chart_has_a_toolbar(run):
+    # It covered the legends and the top of the maps' colour bar, and its icons were too pale.
+    charts = plotly_charts((run.site / "index.html").read_text(encoding="utf-8"))
+    assert [config.get("displayModeBar") for _, _, config in charts] == [False] * 8
+
+
+def tables(page: str) -> dict[str, dict[str, list[str]]]:
+    """Rows of every table by its label, each as row header -> cells."""
+    return {
+        html.unescape(label): {
+            cells[0]: cells[1:]
+            for row in re.findall(r"<tr>(.*?)</tr>", table)
+            if (cells := [html.unescape(c) for c in re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", row)])
+        }
+        for label, table in re.findall(
+            r"<div class='table'[^>]* aria-label='([^']*)'>(<table.*?</table>)", page, re.S
+        )
+    }
+
+
+def test_the_values_of_every_mapped_region_are_in_a_table(run):
+    page = (run.site / "index.html").read_text(encoding="utf-8")
+    # The value comes first: on a phone the last columns are out of view until one scrolls.
+    regions = tables(page)["GDP per inhabitant, EU27 = 100, by region, 2024"]
+    assert regions["Region"] == ["Value", "Note", "Country", "Code"]
+    assert regions["Lombardia"] == ["132.0", "", "Italy", "ITC4"]
+    assert regions["Warszawski stołeczny"] == ["157.0", "provisional", "Poland", "PL91"]
+    density = tables(page)["Population density, by region, 2024"]
+    assert density["Lombardia"][0] == "434.9"
+    unemployment = tables(page)["Unemployment rate, 15-74 years, by region, 2025"]
+    assert unemployment["Lombardia"][0] == "3.0"
+
+
+def test_the_values_of_the_time_series_are_in_a_table(run):
+    page = (run.site / "index.html").read_text(encoding="utf-8")
+    density = tables(page)["Population density, by year"]
+    assert density["Year"] == ["European Union - 27 countries (from 2020)", "Italy", "Poland"]
+    assert density["2015"][:2] == ["108.1", "205.8"]
+    assert density["2024"][:2] == ["109.7", "198.0"]
+
+
+def test_every_table_can_be_scrolled_with_the_keyboard(run):
+    page = (run.site / "index.html").read_text(encoding="utf-8")
+    boxes = re.findall(r"<div class='table'([^>]*)>\s*<table", page)
+    assert len(boxes) == page.count("<table ") == 7
+    for box in boxes:
+        assert "tabindex='0'" in box
+        assert "role='region'" in box
+
+
+def test_every_chart_is_described_in_words(run):
+    page = (run.site / "index.html").read_text(encoding="utf-8")
+    descriptions = [
+        html.unescape(label) for label in re.findall(r"<div role='img' aria-label='([^']*)'", page)
+    ]
+    assert len(descriptions) == len(plotly_charts(page))
+    *_, unemployment_map, unemployment_series, gap, bridge = descriptions
+    # Extremes read from the fixture with a separate script.
+    assert unemployment_map == (
+        "Map of NUTS 2 regions, 2025. Unemployment rate, 15-74 years (Percentage of labour force). "
+        "Lowest: Provincia Autonoma di Bolzano/Bozen (1.8). Highest: Campania (13.9). "
+        "All values are in the table after the chart."
+    )
+    assert unemployment_series.startswith(
+        "Line chart, 2015-2025. Unemployment rate, 15-74 years (Percentage of labour force). "
+        "From 2015 to 2025: European Union - 27 countries (from 2020) from 10.1 to 6.0; "
+        "Italy from 11.9 to 6.1; Poland from "
+    )
+    assert "Malta (+214.0 %), Denmark (+135.1 %) and Lithuania (+47.0 %)" in gap
+    assert bridge == (
+        "Waterfall chart for EU27, 2024, thousand tonnes of CO2 equivalent. "
+        "Accounts total 3,285,738; residents abroad -307,966; "
+        "non-residents on the territory +85,288; other adjustments -46,011; "
+        "inventory total 3,017,049."
+    )
+
+
+def test_tooltips_are_short_and_use_words(run):
+    # A tooltip stays open under the pointer, so a wide one would hide the neighbouring regions.
+    # It also showed raw columns, such as "obs_flag=null".
+    charts = plotly_charts((run.site / "index.html").read_text(encoding="utf-8"))
+    for number, (traces, _, _) in enumerate(charts[:6]):
+        for trace in traces:
+            assert not re.search(r"obs_flag|geo=|=%", trace["hovertemplate"]), number
+    gdp_map = charts[0][0][0]
+    notes = dict(zip(gdp_map["locations"], gdp_map["customdata"], strict=True))
+    assert notes["PL91"] == ["PL91", 157.0, "<br>provisional"]
+    assert notes["ITC4"] == ["ITC4", 132.0, ""]
+
+
+def test_tooltips_can_be_closed_with_escape(run):
+    # Only that the page listens for the key: what it does was checked in a browser.
+    page = (run.site / "index.html").read_text(encoding="utf-8")
+    assert re.search(r"addEventListener\(\s*\"keydown\".*?\"Escape\"", page, re.S)
+
+
+def test_a_country_name_cannot_end_the_script_that_holds_it(run):
+    with duckdb.connect(str(run.warehouse), read_only=True) as con:
+        bridge = con.execute("select * from marts.mart_emissions_bridge").df()
+    bridge["geo_label"] = bridge["geo_label"].replace("Italy", "</script><b>Italy")
+    assert "</script><b>" not in bridge_section(bridge)
 
 
 def test_dashboard_carries_its_own_icon(run):

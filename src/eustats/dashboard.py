@@ -5,6 +5,7 @@ from __future__ import annotations
 import html
 import json
 import math
+from collections.abc import Iterable
 from pathlib import Path
 from urllib.parse import quote
 
@@ -34,7 +35,8 @@ SERIES_STYLES = {
 
 BRIDGE_DATASET = "env_ac_aibrid_r2"
 BRIDGE_CHART_ID = "emissions-bridge-chart"
-NO_TOOLBAR = {"displayModeBar": False, "responsive": True}  # it would cover labels and legends
+# The toolbar would cover labels, legends and colour bars, and its tools need a mouse.
+CHART_CONFIG = {"displayModeBar": False, "responsive": True, "scrollZoom": False}
 TOTAL_COLOUR, BRIDGE_ITEM_COLOUR = "#636efa", "#EF553B"
 # Three bars in the chart colours, embedded in the page so that it stays a single file.
 ICON = (
@@ -79,8 +81,48 @@ def log_ticks(low: float, high: float) -> list[float]:
     return ticks
 
 
+def _chart(figure: go.Figure, description: str, **options) -> str:
+    """HTML of a chart that stays as published when the reader scrolls the page over it.
+
+    Screen readers get the description instead of the loose axis and legend labels.
+    """
+    figure.update_layout(dragmode=False)
+    if figure.data[0].type != "choropleth":
+        figure.update_xaxes(fixedrange=True)
+        figure.update_yaxes(fixedrange=True)
+    defaults = {"full_html": False, "include_plotlyjs": False, "config": CHART_CONFIG}
+    chart = figure.to_html(**defaults | options)
+    return f"<div role='img' aria-label='{html.escape(description, quote=True)}'>{chart}</div>"
+
+
+def _table(
+    label: str, header: Iterable[str], rows: Iterable[Iterable[str]], kind: str = "figures"
+) -> str:
+    """Collapsed table of the values of a chart. It scrolls in its own box, also by keyboard."""
+    head = "".join(f"<th scope='col'>{html.escape(name)}</th>" for name in header)
+    body = "".join(
+        f"<tr><th scope='row'>{html.escape(first)}</th>"
+        + "".join(f"<td>{html.escape(cell)}</td>" for cell in cells)
+        + "</tr>"
+        for first, *cells in rows
+    )
+    label = html.escape(label, quote=True)
+    return (
+        f"<details><summary>Table: {label}</summary>"
+        f"<div class='table' tabindex='0' role='region' aria-label='{label}'>"
+        f"<table class='{kind}'><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>"
+        "</div></details>"
+    )
+
+
 def _join_names(names: list[str]) -> str:
     return f"{', '.join(names[:-1])} and {names[-1]}" if len(names) > 1 else "".join(names)
+
+
+def _regions_at(regions: pd.DataFrame, value: float) -> str:
+    """Names of all the regions with this value, and the value."""
+    names = regions.loc[regions["obs_value"] == value, "geo_label"].tolist()
+    return f"{_join_names(names)} ({value:,.1f})"
 
 
 def _signed(value: float) -> str:
@@ -99,6 +141,17 @@ def _bridge_values(row: pd.Series) -> dict[str, list]:
             for value, total in zip(values, is_total, strict=True)
         ],
     }
+
+
+def _bridge_description(row: pd.Series, year: int) -> str:
+    texts = _bridge_values(row)["text"]
+    steps = "; ".join(
+        f"{label.lower()} {text}" for (_, label, _), text in zip(BRIDGE_STEPS, texts, strict=True)
+    )
+    return (
+        f"Waterfall chart for {row['name']}, {year}, thousand tonnes of CO2 equivalent. "
+        f"{steps[0].upper()}{steps[1:]}."
+    )
 
 
 def _gap_chart(bridge: pd.DataFrame) -> go.Figure:
@@ -152,11 +205,7 @@ def _bridge_chart(row: pd.Series) -> go.Figure:
     return figure
 
 
-def _bridge_table(bridge: pd.DataFrame) -> str:
-    header = "".join(
-        f"<th>{label}</th>"
-        for label in ("Country", *(label for _, label, _ in BRIDGE_STEPS), "Gap", "Gap, %")
-    )
+def _bridge_table(bridge: pd.DataFrame, year: int) -> str:
     rows = []
     for _, row in bridge.iterrows():
         cells = [
@@ -164,9 +213,12 @@ def _bridge_table(bridge: pd.DataFrame) -> str:
             for column, _, _ in BRIDGE_STEPS
         ]
         cells += [_signed(row["gap"]), f"{row['gap_pct_of_inventory']:+.1f} %"]
-        body = "".join(f"<td>{cell}</td>" for cell in cells)
-        rows.append(f"<tr><th>{html.escape(row['name'])}</th>{body}</tr>")
-    return f"<table><thead><tr>{header}</tr></thead><tbody>{''.join(rows)}</tbody></table>"
+        rows.append((row["name"], *cells))
+    return _table(
+        f"Accounts, bridge items and inventories by country, {year}, thousand tonnes",
+        ("Country", *(label for _, label, _ in BRIDGE_STEPS), "Gap", "Gap, %"),
+        rows,
+    )
 
 
 def bridge_section(bridge: pd.DataFrame) -> str:
@@ -188,7 +240,7 @@ def bridge_section(bridge: pd.DataFrame) -> str:
     countries = current[current["geo"] != EU_AGGREGATE]
 
     widest = [
-        f"{html.escape(row['name'])} ({row['gap_pct_of_inventory']:+.1f} %)"
+        f"{row['name']} ({row['gap_pct_of_inventory']:+.1f} %)"
         for _, row in countries.head(3).iterrows()
     ]
     notes = []
@@ -208,7 +260,18 @@ def bridge_section(bridge: pd.DataFrame) -> str:
         f"<option value='{row['geo']}'>{html.escape(row['name'])}</option>"
         for _, row in choices.iterrows()
     )
-    steps_by_geo = {row["geo"]: _bridge_values(row) for _, row in choices.iterrows()}
+    steps_by_geo = {
+        row["geo"]: {**_bridge_values(row), "description": _bridge_description(row, year)}
+        for _, row in choices.iterrows()
+    }
+    gap_description = (
+        f"Bar chart of the gap between accounts and inventories by country, {year}, as a "
+        f"percentage of the inventory total. Widest: {_join_names(widest)}. "
+        f"EU27: {eu_row['gap_pct_of_inventory']:+.1f} %. "
+        "All values are in the table at the end of the section."
+    )
+    # "<" is escaped so that no label can close the script element.
+    steps_json = json.dumps(steps_by_geo).replace("<", "\\u003c")
     source_url = DATABROWSER_URL.format(code=BRIDGE_DATASET)
     return (
         "<section><h2>Greenhouse gas emissions: from accounts to inventories</h2>"
@@ -217,21 +280,17 @@ def bridge_section(bridge: pd.DataFrame) -> str:
         "<p>Air emissions accounts count what the residents of a country emit, at home and "
         "abroad. Emission inventories count what is emitted from its territory, and leave "
         "international shipping and aviation out of the national total. "
-        f"The gap is widest in {_join_names(widest)}; for the EU27 it is "
+        f"The gap is widest in {html.escape(_join_names(widest))}; for the EU27 it is "
         f"{eu_row['gap_pct_of_inventory']:+.1f} %.</p>"
         f"<h3>Gap between accounts and inventories, {year}</h3>"
-        + _gap_chart(current).to_html(full_html=False, include_plotlyjs=False, config=NO_TOOLBAR)
+        + _chart(_gap_chart(current), gap_description)
         + f"<h3>The bridge by country, {year}</h3>"
         "<p><label>Country: <select id='emissions-bridge-country'>"
         f"{options}</select></label></p>"
-        + _bridge_chart(eu_row).to_html(
-            full_html=False, include_plotlyjs=False, config=NO_TOOLBAR, div_id=BRIDGE_CHART_ID
-        )
-        + BRIDGE_SCRIPT.replace("STEPS_BY_GEO", json.dumps(steps_by_geo)).replace(
-            "CHART_ID", BRIDGE_CHART_ID
-        )
-        + "<details><summary>Figures for all countries (thousand tonnes)</summary>"
-        f"<div class='table'>{_bridge_table(current)}</div></details></section>"
+        + _chart(_bridge_chart(eu_row), _bridge_description(eu_row, year), div_id=BRIDGE_CHART_ID)
+        + BRIDGE_SCRIPT.replace("STEPS_BY_GEO", steps_json).replace("CHART_ID", BRIDGE_CHART_ID)
+        + _bridge_table(current, year)
+        + "</section>"
     )
 
 
@@ -239,9 +298,33 @@ BRIDGE_SCRIPT = """<script>
 (() => {
   const steps = STEPS_BY_GEO;
   document.getElementById("emissions-bridge-country").addEventListener("change", (event) => {
-    const { x, text } = steps[event.target.value];
+    const { x, text, description } = steps[event.target.value];
     Plotly.restyle("CHART_ID", { x: [x], text: [text] });
+    const image = document.getElementById("CHART_ID").closest("[role=img]");
+    image.setAttribute("aria-label", description);
   });
+})();
+</script>"""
+
+
+# Plotly closes a tooltip as soon as the pointer leaves the mark, and has no key to close it.
+# Here the pointer can move onto the tooltip, for example to read it magnified, and Escape
+# closes it (WCAG 1.4.13).
+TOOLTIP_SCRIPT = """<script>
+(() => {
+  const inTooltip = (node) => node instanceof Element && node.closest(".hoverlayer");
+  const closeTooltips = () =>
+    document.querySelectorAll(".js-plotly-plot").forEach((chart) => Plotly.Fx.unhover(chart));
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") closeTooltips();
+  });
+  document.addEventListener("mouseout", (event) => {
+    if (inTooltip(event.relatedTarget)) event.stopPropagation();
+    else if (inTooltip(event.target)) closeTooltips();
+  }, true);
+  document.addEventListener("mousemove", (event) => {
+    if (inTooltip(event.target)) event.stopPropagation();
+  }, true);
 })();
 </script>"""
 
@@ -256,7 +339,14 @@ def build_dashboard(warehouse: Path, geojson_path: Path) -> str:
         retrieved_on = con.execute(
             "select max(cast(retrieved_at as timestamptz))::date from raw.manifest"
         ).fetchone()[0]
-        latest = con.execute("select * from marts.mart_nuts2_latest").df()
+        latest = con.execute(
+            "select r.*, c.geo_label as country, "
+            "coalesce(f.flag_meaning, '') as note "
+            "from marts.mart_nuts2_latest as r "
+            "inner join marts.fct_indicator_values as f using (indicator_id, geo, time_period) "
+            "inner join marts.dim_geo as c on c.geo = r.country_code "
+            "order by r.geo"
+        ).df()
         series = con.execute(
             "select f.indicator_id, f.geo, coalesce(g.geo_label, f.geo) as geo_label, "
             "f.time_period, f.obs_value "
@@ -278,6 +368,9 @@ def build_dashboard(warehouse: Path, geojson_path: Path) -> str:
         current["colour_value"] = (
             current["obs_value"].map(math.log10) if map_log_scale else current["obs_value"]
         )
+        current["note_line"] = current["note"].where(
+            current["note"] == "", "<br>" + current["note"]
+        )
         colour_scale, colour_range = map_colours(current["colour_value"], map_midpoint)
         figure_map = px.choropleth(
             current,
@@ -286,10 +379,14 @@ def build_dashboard(warehouse: Path, geojson_path: Path) -> str:
             locations="geo",
             color="colour_value",
             hover_name="geo_label",
-            hover_data={"geo": True, "obs_value": ":,.1f", "obs_flag": True, "colour_value": False},
+            custom_data=["geo", "obs_value", "note_line"],
             color_continuous_scale=colour_scale,
             range_color=colour_range,
-            labels={"obs_value": unit, "colour_value": ""},
+            labels={"colour_value": ""},
+        )
+        figure_map.update_traces(
+            hovertemplate="<b>%{hovertext}</b> (%{customdata[0]})<br>"
+            "%{customdata[1]:,.1f}%{customdata[2]}<extra></extra>"
         )
         if map_log_scale:
             ticks = log_ticks(10 ** colour_range[0], 10 ** colour_range[1])
@@ -308,19 +405,24 @@ def build_dashboard(warehouse: Path, geojson_path: Path) -> str:
 
         trend = series[series["indicator_id"] == indicator_id].sort_values("time_period")
         labels = dict(zip(trend["geo"], trend["geo_label"], strict=True))
+        by_year = trend.pivot(index="time_period", columns="geo", values="obs_value")
+        shown = [geo for geo in SERIES_STYLES if geo in by_year]
         figure_trend = px.line(
             trend,
             x="time_period",
             y="obs_value",
             color="geo_label",
-            category_orders={"geo_label": [labels[geo] for geo in SERIES_STYLES if geo in labels]},
+            category_orders={"geo_label": [labels[geo] for geo in shown]},
             color_discrete_map={labels[geo]: SERIES_STYLES[geo][0] for geo in labels},
             symbol="geo_label",
             symbol_map={labels[geo]: SERIES_STYLES[geo][1] for geo in labels},
             markers=True,
             labels={"time_period": "Year", "obs_value": unit, "geo_label": ""},
         )
-        figure_trend.update_traces(marker_size=8)  # large enough to tell the shapes apart
+        figure_trend.update_traces(
+            marker_size=8,  # large enough to tell the shapes apart
+            hovertemplate="%{fullData.name}<br>%{x}: %{y:,.1f}<extra></extra>",
+        )
         # Above the plot: beside it, the legend leaves the lines no room on a phone. Placed in the
         # container, because Plotly does not move a legend tied to the plot when a phone rotates.
         figure_trend.update_layout(
@@ -338,23 +440,66 @@ def build_dashboard(warehouse: Path, geojson_path: Path) -> str:
             scale_note = "Logarithmic colour scale clipped to the 5th-95th percentiles"
         else:
             scale_note = "Colour scale clipped to the 5th-95th percentiles"
+        quantity = f"{label} ({unit})"
+        map_description = (
+            f"Map of NUTS 2 regions, {year}. {quantity}. "
+            f"Lowest: {_regions_at(current, current['obs_value'].min())}. "
+            f"Highest: {_regions_at(current, current['obs_value'].max())}. "
+            "All values are in the table after the chart."
+        )
+        first_year, last_year = by_year.index[0], by_year.index[-1]
+        changes = "; ".join(
+            f"{labels[geo]} from {by_year.at[first_year, geo]:,.1f} "
+            f"to {by_year.at[last_year, geo]:,.1f}"
+            for geo in shown
+            if by_year.loc[[first_year, last_year], geo].notna().all()
+        )
+        trend_description = (
+            f"Line chart, {first_year}-{last_year}. {quantity}. "
+            f"From {first_year} to {last_year}: {changes}. "
+            "All values are in the table after the chart."
+        )
         source_url = DATABROWSER_URL.format(code=dataset_code)
         sections.append(
             f"<section><h2>{html.escape(label)}</h2>"
             f"<p class='meta'>{html.escape(unit)} · NUTS 2 regions, {year} · "
             f"source: Eurostat <a href='{source_url}'><code>{dataset_code}</code></a>. "
-            f"{scale_note}; outermost regions are outside the frame."
+            f"{scale_note}; outermost regions are outside the frame, "
+            "but in the table."
             f"{html.escape(note)}</p>"
             # The first chart loads plotly.js (version matched to the Python package).
-            + figure_map.to_html(full_html=False, include_plotlyjs="cdn" if index == 0 else False)
+            + _chart(figure_map, map_description, include_plotlyjs="cdn" if index == 0 else False)
+            + _table(
+                f"{label}, by region, {year}",
+                ("Region", "Value", "Note", "Country", "Code"),
+                (
+                    (
+                        row["geo_label"],
+                        f"{row['obs_value']:,.1f}",
+                        row["note"],
+                        row["country"],
+                        row["geo"],
+                    )
+                    for _, row in current.iterrows()
+                ),
+                kind="regions",
+            )
             + "<h3>EU27 and selected Member States</h3>"
-            + figure_trend.to_html(full_html=False, include_plotlyjs=False, config=NO_TOOLBAR)
+            + _chart(figure_trend, trend_description)
+            + _table(
+                f"{label}, by year",
+                ("Year", *(labels[geo] for geo in shown)),
+                (
+                    (str(period), *("" if pd.isna(v) else f"{v:,.1f}" for v in values))
+                    for period, *values in by_year[shown].itertuples()
+                ),
+            )
             + "</section>"
         )
     sections.append(bridge_section(bridge))
 
     return PAGE_TEMPLATE.format(
-        sections="\n".join(sections),
+        sections="\n".join(sections) + TOOLTIP_SCRIPT,
         repository=REPOSITORY_URL,
         retrieved_on=retrieved_on,
         icon=quote(ICON),
@@ -374,12 +519,19 @@ PAGE_TEMPLATE = """<!doctype html>
   h1 {{ margin-bottom: 4px; }}
   section {{ border-top: 1px solid #d9e2ec; padding-top: 16px; margin-top: 24px; }}
   .meta {{ color: #52606d; font-size: 0.9rem; }}
-  .table {{ overflow-x: auto; }}
+  details {{ margin: 12px 0 24px; }}
+  .table {{ overflow: auto; max-height: 70vh; margin-top: 8px; }}
+  thead th {{ position: sticky; top: 0; background: #ffffff;
+              box-shadow: inset 0 -1px #d9e2ec; }}
   table {{ border-collapse: collapse; font-size: 0.85rem; font-variant-numeric: tabular-nums; }}
   th, td {{ padding: 4px 10px; text-align: right; border-bottom: 1px solid #d9e2ec; }}
-  td, tbody th {{ white-space: nowrap; }}
+  td {{ white-space: nowrap; }}
+  tbody th {{ font-weight: 500; }}
+  .regions tbody th {{ min-width: 7em; }}
+  .regions :is(td, th):nth-child(n + 3) {{ text-align: left; }}
   th:first-child {{ text-align: left; }}
   summary, select {{ font: inherit; }}
+  .hoverlayer .hovertext {{ pointer-events: all !important; }}
   footer {{ border-top: 1px solid #d9e2ec; margin-top: 32px; padding-top: 12px;
            color: #52606d; font-size: 0.85rem; }}
 </style>
