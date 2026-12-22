@@ -13,6 +13,8 @@ from urllib.parse import unquote
 
 import duckdb
 
+from eustats.dashboard import bridge_section
+
 
 def test_all_outputs_are_written(run):
     for path in (
@@ -257,6 +259,13 @@ def test_tooltips_can_be_closed_with_escape(run):
     # Only that the page listens for the key: what it does was checked in a browser.
     page = (run.site / "index.html").read_text(encoding="utf-8")
     assert re.search(r"addEventListener\(\s*\"keydown\".*?\"Escape\"", page, re.S)
+
+
+def test_a_country_name_cannot_end_the_script_that_holds_it(run):
+    with duckdb.connect(str(run.warehouse), read_only=True) as con:
+        bridge = con.execute("select * from marts.mart_emissions_bridge").df()
+    bridge["geo_label"] = bridge["geo_label"].replace("Italy", "</script><b>Italy")
+    assert "</script><b>" not in bridge_section(bridge)
 
 
 def test_dashboard_carries_its_own_icon(run):

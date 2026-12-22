@@ -267,6 +267,8 @@ def bridge_section(bridge: pd.DataFrame) -> str:
         f"EU27: {eu_row['gap_pct_of_inventory']:+.1f} %. "
         "All values are in the table at the end of the section."
     )
+    # "<" is escaped so that no label can close the script element.
+    steps_json = json.dumps(steps_by_geo).replace("<", "\\u003c")
     source_url = DATABROWSER_URL.format(code=BRIDGE_DATASET)
     return (
         "<section><h2>Greenhouse gas emissions: from accounts to inventories</h2>"
@@ -283,9 +285,7 @@ def bridge_section(bridge: pd.DataFrame) -> str:
         "<p><label>Country: <select id='emissions-bridge-country'>"
         f"{options}</select></label></p>"
         + _chart(_bridge_chart(eu_row), _bridge_description(eu_row, year), div_id=BRIDGE_CHART_ID)
-        + BRIDGE_SCRIPT.replace("STEPS_BY_GEO", json.dumps(steps_by_geo)).replace(
-            "CHART_ID", BRIDGE_CHART_ID
-        )
+        + BRIDGE_SCRIPT.replace("STEPS_BY_GEO", steps_json).replace("CHART_ID", BRIDGE_CHART_ID)
         + _bridge_table(current, year)
         + "</section>"
     )
