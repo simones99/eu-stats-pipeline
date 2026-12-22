@@ -19,7 +19,7 @@ from pathlib import Path
 
 import requests
 
-from eustats.config import Dataset, load_config
+from eustats.config import Dataset, NationalTable, load_config
 
 SDMX_BASE = "https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1"
 GISCO_NUTS2_URL = (
@@ -37,7 +37,7 @@ SDMX_NS = {
 XML_LANG = "{http://www.w3.org/XML/1998/namespace}lang"
 
 
-def dataset_url(dataset: Dataset, start_period: int) -> str:
+def dataset_url(dataset: Dataset | NationalTable, start_period: int) -> str:
     return (
         f"{SDMX_BASE}/data/{dataset.code}/{dataset.key}?format=SDMX-CSV&startPeriod={start_period}"
     )
@@ -140,7 +140,7 @@ def ingest(raw_dir: Path, config_path: Path, offline_dir: Path | None = None) ->
 
     sources = [
         (f"{d.id}.csv", dataset_url(d, config.start_period), d.code) for d in config.datasets
-    ]
+    ] + [(f"{t.id}.csv", dataset_url(t, t.start_period), t.code) for t in config.national_tables]
     for filename, url, code in sources:
         target = raw_dir / filename
         if offline_dir:

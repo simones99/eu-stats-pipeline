@@ -22,9 +22,20 @@ class Dataset:
 
 
 @dataclass(frozen=True)
+class NationalTable:
+    """A Eurostat table that is not a regional indicator and has its own models."""
+
+    id: str
+    code: str
+    key: str
+    start_period: int
+
+
+@dataclass(frozen=True)
 class Config:
     start_period: int
     datasets: tuple[Dataset, ...]
+    national_tables: tuple[NationalTable, ...]
 
 
 def load_config(path: Path) -> Config:
@@ -45,4 +56,15 @@ def load_config(path: Path) -> Config:
         )
         for item in raw["datasets"]
     )
-    return Config(start_period=int(raw["start_period"]), datasets=datasets)
+    national_tables = tuple(
+        NationalTable(
+            id=item["id"],
+            code=item["code"],
+            key=item["key"],
+            start_period=int(item["start_period"]),
+        )
+        for item in raw["national_tables"]
+    )
+    return Config(
+        start_period=int(raw["start_period"]), datasets=datasets, national_tables=national_tables
+    )

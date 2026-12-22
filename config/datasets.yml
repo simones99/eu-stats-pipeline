@@ -44,3 +44,12 @@ datasets:
     label: Unemployment rate, 15-74 years
     unit: Percentage of labour force
     valid_range: [0, 100]
+
+# National tables whose grain differs from the regional indicators (more than one value per
+# geo and year). Each has its own staging model and mart, and its own start period.
+national_tables:
+  - id: emissions_bridge
+    code: env_ac_aibrid_r2
+    # Annual, greenhouse gases in CO2 equivalent, every bridge item, thousand tonnes, all geos.
+    key: A.GHG..THS_T.
+    start_period: 1995

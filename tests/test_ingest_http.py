@@ -96,3 +96,23 @@ def test_retries_are_bounded_and_wait_longer_each_time(tmp_path, monkeypatch, wa
 
     assert server.attempts("demo_r_d2jan") == 4
     assert waits == [2, 4, 8]
+
+
+def test_the_emissions_bridge_is_downloaded_whole_and_recorded_in_the_manifest(
+    tmp_path, monkeypatch, waits
+):
+    serve(monkeypatch, FakeEurostat())
+
+    manifest = ingest(tmp_path, CONFIG)
+
+    entry = next(e for e in manifest["files"] if e["file"] == "emissions_bridge.csv")
+    # All bridge items and geographies, greenhouse gases in thousand tonnes, from 1995.
+    assert entry["source_url"] == (
+        "https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1/data/"
+        "env_ac_aibrid_r2/A.GHG..THS_T.?format=SDMX-CSV&startPeriod=1995"
+    )
+    assert entry["dataset_code"] == "env_ac_aibrid_r2"
+    # sha256 of the served bytes, from `printf 'geo,OBS_VALUE\nIT,1\nNL,2\n' | shasum -a 256`
+    assert entry["sha256"] == "08f6e78de64e458c4c1e37931c7f4a02211f93d59b1eb3f1b110665d62e39f33"
+    assert entry["rows"] == 2
+    assert entry["offline_fixture"] is False
