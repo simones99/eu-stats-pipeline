@@ -219,7 +219,8 @@ def test_every_table_can_be_scrolled_with_the_keyboard(run):
 def test_every_chart_is_described_in_words(run):
     page = (run.site / "index.html").read_text(encoding="utf-8")
     descriptions = [
-        html.unescape(label) for label in re.findall(r"<div role='img' aria-label='([^']*)'", page)
+        html.unescape(label)
+        for label in re.findall(r"<div class='needs-charts' role='img' aria-label='([^']*)'", page)
     ]
     assert len(descriptions) == len(plotly_charts(page))
     *_, unemployment_map, unemployment_series, gap, bridge = descriptions
@@ -302,6 +303,17 @@ def test_the_content_is_in_the_main_landmark_and_the_footer_is_not(run):
     assert "<h1>" in main
     assert main.count("<section>") == 4
     assert after.strip().startswith("<footer>")
+
+
+def test_without_scripts_the_page_says_so_and_points_to_the_tables(run):
+    # The page starts in this state and a script ends it. That, and what happens when Plotly
+    # does not load, was checked in a browser.
+    page = (run.site / "index.html").read_text(encoding="utf-8")
+    assert '<html lang="en" class="no-charts">' in page
+    notice = re.search(r'<p class="notice">(.*?)</p>', page.split("<section>")[0], re.S)
+    assert notice, "no notice before the first section"
+    assert "JavaScript" in notice.group(1)
+    assert "tables" in notice.group(1)
 
 
 def test_dashboard_carries_its_own_icon(run):

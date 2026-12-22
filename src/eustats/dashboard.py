@@ -92,7 +92,8 @@ def _chart(figure: go.Figure, description: str, **options) -> str:
         figure.update_yaxes(fixedrange=True)
     defaults = {"full_html": False, "include_plotlyjs": False, "config": CHART_CONFIG}
     chart = figure.to_html(**defaults | options)
-    return f"<div role='img' aria-label='{html.escape(description, quote=True)}'>{chart}</div>"
+    label = html.escape(description, quote=True)
+    return f"<div class='needs-charts' role='img' aria-label='{label}'>{chart}</div>"
 
 
 def _table(
@@ -285,7 +286,7 @@ def bridge_section(bridge: pd.DataFrame) -> str:
         f"<h3>Gap between accounts and inventories, {year}</h3>"
         + _chart(_gap_chart(current), gap_description)
         + f"<h3>The bridge by country, {year}</h3>"
-        "<p><label>Country: <select id='emissions-bridge-country'>"
+        "<p class='needs-charts'><label>Country: <select id='emissions-bridge-country'>"
         f"{options}</select></label></p>"
         + _chart(_bridge_chart(eu_row), _bridge_description(eu_row, year), div_id=BRIDGE_CHART_ID)
         + BRIDGE_SCRIPT.replace("STEPS_BY_GEO", steps_json).replace("CHART_ID", BRIDGE_CHART_ID)
@@ -309,9 +310,13 @@ BRIDGE_SCRIPT = """<script>
 
 # Plotly closes a tooltip as soon as the pointer leaves the mark, and has no key to close it.
 # Here the pointer can move onto the tooltip, for example to read it magnified, and Escape
-# closes it (WCAG 1.4.13).
-TOOLTIP_SCRIPT = """<script>
+# closes it (WCAG 1.4.13). If Plotly did not load, the page goes back to its state without charts.
+PAGE_SCRIPT = """<script>
 (() => {
+  if (!window.Plotly) {
+    document.documentElement.classList.add("no-charts");
+    return;
+  }
   const inTooltip = (node) => node instanceof Element && node.closest(".hoverlayer");
   const closeTooltips = () =>
     document.querySelectorAll(".js-plotly-plot").forEach((chart) => Plotly.Fx.unhover(chart));
@@ -501,7 +506,7 @@ def build_dashboard(warehouse: Path, geojson_path: Path) -> str:
     sections.append(bridge_section(bridge))
 
     return PAGE_TEMPLATE.format(
-        sections="\n".join(sections) + TOOLTIP_SCRIPT,
+        sections="\n".join(sections) + PAGE_SCRIPT,
         repository=REPOSITORY_URL,
         retrieved_on=retrieved_on,
         icon=quote(ICON),
@@ -509,17 +514,20 @@ def build_dashboard(warehouse: Path, geojson_path: Path) -> str:
 
 
 PAGE_TEMPLATE = """<!doctype html>
-<html lang="en">
+<html lang="en" class="no-charts">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>EU regional statistics</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,{icon}">
+<script>document.documentElement.classList.remove("no-charts");</script>
 <style>
   body {{ font-family: system-ui, sans-serif; max-width: 1100px; margin: 0 auto;
          padding: 16px; color: #1f2933; background: #ffffff; }}
   h1 {{ margin-bottom: 4px; }}
   section {{ border-top: 1px solid #d9e2ec; padding-top: 16px; margin-top: 24px; }}
+  html:not(.no-charts) .notice, .no-charts .needs-charts {{ display: none; }}
+  .notice {{ border: 1px solid #52606d; padding: 12px 16px; }}
   .meta {{ color: #52606d; font-size: 0.9rem; }}
   details {{ margin: 12px 0 24px; }}
   .table {{ overflow: auto; max-height: 70vh; margin-top: 8px; }}
@@ -545,6 +553,8 @@ PAGE_TEMPLATE = """<!doctype html>
 <a href="{repository}/blob/main/docs/quality-report.md">data quality report</a> and the
 <a href="{repository}/blob/main/docs/methodology.md">methodology note</a> for validation
 results and caveats.</p>
+<p class="notice">The charts are not shown: they need JavaScript and the Plotly library from
+cdn.plot.ly. All their values are in the tables below.</p>
 {sections}
 </main>
 <footer>
