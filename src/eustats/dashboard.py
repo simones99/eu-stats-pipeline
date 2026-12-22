@@ -297,7 +297,13 @@ def build_dashboard(warehouse: Path, geojson_path: Path) -> str:
             markers=True,
             labels={"time_period": "Year", "obs_value": unit, "geo_label": ""},
         )
-        figure_trend.update_layout(margin={"l": 0, "r": 0, "t": 10, "b": 0}, height=360)
+        # Above the plot: beside it, the legend leaves the lines no room on a phone. Placed in the
+        # container, because Plotly does not move a legend tied to the plot when a phone rotates.
+        figure_trend.update_layout(
+            margin={"l": 0, "r": 0, "t": 10, "b": 0},
+            height=360,
+            legend={"orientation": "h", "yref": "container", "yanchor": "top", "y": 1},
+        )
 
         note = f" {lagging} regions have no {year} value yet and are not shown." if lagging else ""
         if map_midpoint is not None:

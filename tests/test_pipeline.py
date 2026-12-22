@@ -5,6 +5,7 @@ checks: the Netherlands and Portugal carry NUTS 2021 codes next to NUTS 2024 one
 and Poland has a declared break in series after the 2021 census.
 """
 
+import json
 import re
 
 import duckdb
@@ -86,6 +87,37 @@ def test_dashboard_has_one_section_per_indicator_and_one_for_the_emissions_bridg
 def test_dashboard_sections_link_to_the_eurostat_dataset(run):
     page = (run.site / "index.html").read_text()
     assert "https://ec.europa.eu/eurostat/databrowser/view/demo_r_d3dens/default/table" in page
+
+
+def time_series_layouts(page: str) -> dict[str, dict]:
+    """Plotly layout of the chart under each "EU27 and selected Member States" heading."""
+    layouts = {}
+    for section in page.split("<h2>")[1:]:
+        _, heading, chart = section.partition("<h3>EU27 and selected Member States</h3>")
+        if heading:
+            arguments = chart.split("Plotly.newPlot(", 1)[1].split("[", 1)[1]
+            decoder = json.JSONDecoder()
+            _, end = decoder.raw_decode("[" + arguments)
+            layout, _ = decoder.raw_decode(arguments[end - 1 :].lstrip(", \n"))
+            layouts[section.split("</h2>")[0]] = layout
+    return layouts
+
+
+def test_time_series_legends_sit_above_the_plot_and_leave_it_the_full_width(run):
+    # Beside the plot, the legend took 308 of the 390 pixels of a phone and covered the lines.
+    layouts = time_series_layouts((run.site / "index.html").read_text(encoding="utf-8"))
+    assert list(layouts) == [
+        "GDP per inhabitant, EU27 = 100",
+        "Population density",
+        "Unemployment rate, 15-74 years",
+    ]
+    for title, layout in layouts.items():
+        legend = layout["legend"]
+        assert legend.get("orientation") == "h", title
+        # Pinned to the top of the chart's box, where Plotly reserves its height. Pinned to the
+        # plot area it slid over the lines when a phone was turned from portrait to landscape.
+        position = [legend.get(key) for key in ("yref", "yanchor", "y")]
+        assert position == ["container", "top", 1], title
 
 
 def test_dashboard_footer_gives_sources_and_copyright(run):
