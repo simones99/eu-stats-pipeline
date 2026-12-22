@@ -383,6 +383,22 @@ def test_the_links_of_the_published_report_work_outside_the_repository(run):
     assert [link for link in local if not (run.site / link).exists()] == []
 
 
+def test_the_tables_of_the_published_report_can_be_scrolled_and_told_apart(run):
+    # Wide tables scroll in their own box on a phone, also by keyboard, each with its own name.
+    report = (run.site / "quality-report.html").read_text(encoding="utf-8")
+    boxes = re.findall(
+        r'<div class="table" tabindex="0" role="region" aria-label="([^"]+)">\s*<table>', report
+    )
+    assert len(boxes) == report.count("<table>") > 0
+    assert boxes[:3] == [
+        "Sources and lineage (table 1)",
+        "Relevance (table 2)",
+        "Relevance (table 3)",
+    ]
+    assert "<th>" not in report  # every header says that it heads a column
+    assert '<th scope="col">sha256_prefix</th>' in report
+
+
 def test_dashboard_carries_its_own_icon(run):
     # Without one, browsers ask for /favicon.ico at the root of the domain, which is a 404.
     head = (run.site / "index.html").read_text(encoding="utf-8").split("</head>")[0]
