@@ -324,6 +324,17 @@ def test_a_click_on_a_legend_does_not_hide_a_country(run):
         assert clicks == [False, False], title
 
 
+def test_the_page_can_announce_the_bridge_of_the_selected_country(run):
+    # Empty until a country is selected, and outside the chart, whose content is not read out.
+    # The announcement itself was checked in a browser.
+    page = (run.site / "index.html").read_text(encoding="utf-8")
+    status = "<p id='emissions-bridge-status' class='visually-hidden' role='status'></p>"
+    assert page.count(status) == 1
+    selector = page.index("<select id='emissions-bridge-country'")
+    chart = page.index("<div class='needs-charts' role='img'", selector)
+    assert selector < page.index(status) < chart
+
+
 def test_dashboard_carries_its_own_icon(run):
     # Without one, browsers ask for /favicon.ico at the root of the domain, which is a 404.
     head = (run.site / "index.html").read_text(encoding="utf-8").split("</head>")[0]

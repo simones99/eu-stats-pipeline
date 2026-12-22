@@ -288,6 +288,7 @@ def bridge_section(bridge: pd.DataFrame) -> str:
         + f"<h3>The bridge by country, {year}</h3>"
         "<p class='needs-charts'><label>Country: <select id='emissions-bridge-country'>"
         f"{options}</select></label></p>"
+        "<p id='emissions-bridge-status' class='visually-hidden' role='status'></p>"
         + _chart(_bridge_chart(eu_row), _bridge_description(eu_row, year), div_id=BRIDGE_CHART_ID)
         + BRIDGE_SCRIPT.replace("STEPS_BY_GEO", steps_json).replace("CHART_ID", BRIDGE_CHART_ID)
         + _bridge_table(current, year)
@@ -303,6 +304,7 @@ BRIDGE_SCRIPT = """<script>
     Plotly.restyle("CHART_ID", { x: [x], text: [text] });
     const image = document.getElementById("CHART_ID").closest("[role=img]");
     image.setAttribute("aria-label", description);
+    document.getElementById("emissions-bridge-status").textContent = description;
   });
 })();
 </script>"""
@@ -534,6 +536,8 @@ PAGE_TEMPLATE = """<!doctype html>
   h1 {{ margin-bottom: 4px; }}
   section {{ border-top: 1px solid #d9e2ec; padding-top: 16px; margin-top: 24px; }}
   html:not(.no-charts) .notice, .no-charts .needs-charts {{ display: none; }}
+  .visually-hidden {{ position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden;
+                      clip-path: inset(50%); white-space: nowrap; }}
   .notice {{ border: 1px solid #52606d; padding: 12px 16px; }}
   .meta {{ color: #52606d; font-size: 0.9rem; }}
   details {{ margin: 12px 0 24px; }}
