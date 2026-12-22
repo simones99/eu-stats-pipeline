@@ -204,6 +204,15 @@ def test_the_values_of_the_time_series_are_in_a_table(run):
     assert density["2024"][:2] == ["109.7", "198.0"]
 
 
+def test_every_table_can_be_scrolled_with_the_keyboard(run):
+    page = (run.site / "index.html").read_text(encoding="utf-8")
+    boxes = re.findall(r"<div class='table'([^>]*)>\s*<table>", page)
+    assert len(boxes) == page.count("<table>") == 7
+    for box in boxes:
+        assert "tabindex='0'" in box
+        assert "role='region'" in box
+
+
 def test_dashboard_carries_its_own_icon(run):
     # Without one, browsers ask for /favicon.ico at the root of the domain, which is a 404.
     head = (run.site / "index.html").read_text(encoding="utf-8").split("</head>")[0]

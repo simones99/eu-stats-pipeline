@@ -181,11 +181,7 @@ def _bridge_chart(row: pd.Series) -> go.Figure:
     return figure
 
 
-def _bridge_table(bridge: pd.DataFrame) -> str:
-    header = "".join(
-        f"<th>{label}</th>"
-        for label in ("Country", *(label for _, label, _ in BRIDGE_STEPS), "Gap", "Gap, %")
-    )
+def _bridge_table(bridge: pd.DataFrame, year: int) -> str:
     rows = []
     for _, row in bridge.iterrows():
         cells = [
@@ -193,9 +189,12 @@ def _bridge_table(bridge: pd.DataFrame) -> str:
             for column, _, _ in BRIDGE_STEPS
         ]
         cells += [_signed(row["gap"]), f"{row['gap_pct_of_inventory']:+.1f} %"]
-        body = "".join(f"<td>{cell}</td>" for cell in cells)
-        rows.append(f"<tr><th>{html.escape(row['name'])}</th>{body}</tr>")
-    return f"<table><thead><tr>{header}</tr></thead><tbody>{''.join(rows)}</tbody></table>"
+        rows.append((row["name"], *cells))
+    return _table(
+        f"Accounts, bridge items and inventories by country, {year}, thousand tonnes",
+        ("Country", *(label for _, label, _ in BRIDGE_STEPS), "Gap", "Gap, %"),
+        rows,
+    )
 
 
 def bridge_section(bridge: pd.DataFrame) -> str:
@@ -257,8 +256,8 @@ def bridge_section(bridge: pd.DataFrame) -> str:
         + BRIDGE_SCRIPT.replace("STEPS_BY_GEO", json.dumps(steps_by_geo)).replace(
             "CHART_ID", BRIDGE_CHART_ID
         )
-        + "<details><summary>Figures for all countries (thousand tonnes)</summary>"
-        f"<div class='table'>{_bridge_table(current)}</div></details></section>"
+        + _bridge_table(current, year)
+        + "</section>"
     )
 
 
@@ -403,8 +402,8 @@ def build_dashboard(warehouse: Path, geojson_path: Path) -> str:
                 f"{label}, by year",
                 ("Year", *(labels[geo] for geo in shown)),
                 (
-                    (str(year), *("" if pd.isna(v) else f"{v:,.1f}" for v in values))
-                    for year, *values in by_year[shown].itertuples()
+                    (str(period), *("" if pd.isna(v) else f"{v:,.1f}" for v in values))
+                    for period, *values in by_year[shown].itertuples()
                 ),
             )
             + "</section>"
