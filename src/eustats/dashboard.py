@@ -95,7 +95,9 @@ def _chart(figure: go.Figure, description: str, **options) -> str:
     return f"<div role='img' aria-label='{html.escape(description, quote=True)}'>{chart}</div>"
 
 
-def _table(label: str, header: Iterable[str], rows: Iterable[Iterable[str]]) -> str:
+def _table(
+    label: str, header: Iterable[str], rows: Iterable[Iterable[str]], kind: str = "figures"
+) -> str:
     """Collapsed table of the values of a chart. It scrolls in its own box, also by keyboard."""
     head = "".join(f"<th scope='col'>{html.escape(name)}</th>" for name in header)
     body = "".join(
@@ -108,7 +110,8 @@ def _table(label: str, header: Iterable[str], rows: Iterable[Iterable[str]]) -> 
     return (
         f"<details><summary>Table: {label}</summary>"
         f"<div class='table' tabindex='0' role='region' aria-label='{label}'>"
-        f"<table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div></details>"
+        f"<table class='{kind}'><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>"
+        "</div></details>"
     )
 
 
@@ -461,23 +464,25 @@ def build_dashboard(warehouse: Path, geojson_path: Path) -> str:
             f"<section><h2>{html.escape(label)}</h2>"
             f"<p class='meta'>{html.escape(unit)} · NUTS 2 regions, {year} · "
             f"source: Eurostat <a href='{source_url}'><code>{dataset_code}</code></a>. "
-            f"{scale_note}; outermost regions are outside the frame."
+            f"{scale_note}; outermost regions are outside the frame, "
+            "but in the table."
             f"{html.escape(note)}</p>"
             # The first chart loads plotly.js (version matched to the Python package).
             + _chart(figure_map, map_description, include_plotlyjs="cdn" if index == 0 else False)
             + _table(
                 f"{label}, by region, {year}",
-                ("Region", "Code", "Country", "Value", "Note"),
+                ("Region", "Value", "Note", "Country", "Code"),
                 (
                     (
                         row["geo_label"],
-                        row["geo"],
-                        row["country"],
                         f"{row['obs_value']:,.1f}",
                         row["note"],
+                        row["country"],
+                        row["geo"],
                     )
                     for _, row in current.iterrows()
                 ),
+                kind="regions",
             )
             + "<h3>EU27 and selected Member States</h3>"
             + _chart(figure_trend, trend_description)
@@ -516,10 +521,14 @@ PAGE_TEMPLATE = """<!doctype html>
   .meta {{ color: #52606d; font-size: 0.9rem; }}
   details {{ margin: 12px 0 24px; }}
   .table {{ overflow: auto; max-height: 70vh; margin-top: 8px; }}
-  thead th {{ position: sticky; top: 0; background: #ffffff; }}
+  thead th {{ position: sticky; top: 0; background: #ffffff;
+              box-shadow: inset 0 -1px #d9e2ec; }}
   table {{ border-collapse: collapse; font-size: 0.85rem; font-variant-numeric: tabular-nums; }}
   th, td {{ padding: 4px 10px; text-align: right; border-bottom: 1px solid #d9e2ec; }}
-  td, tbody th {{ white-space: nowrap; }}
+  td {{ white-space: nowrap; }}
+  tbody th {{ font-weight: 500; }}
+  .regions tbody th {{ min-width: 7em; }}
+  .regions :is(td, th):nth-child(n + 3) {{ text-align: left; }}
   th:first-child {{ text-align: left; }}
   summary, select {{ font: inherit; }}
   .hoverlayer .hovertext {{ pointer-events: all !important; }}

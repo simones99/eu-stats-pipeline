@@ -100,7 +100,7 @@ The script runs on [vtlengine](https://pypi.org/project/vtlengine/), which is li
 
 - The density map uses a logarithmic colour scale, because a few city regions are more than a hundred times denser than the least populated ones.
 - The year-on-year review covers population, GDP per inhabitant in PPS and unemployment. The index and the density have no thresholds of their own.
-- Outermost regions are in the data but outside the map frame.
+- Outermost regions are outside the map frame. Their values are in the table below each map.
 - The thresholds of the plausibility review are judgement calls, not official Eurostat validation rules.
 - The emissions bridge covers total greenhouse gases only: no other pollutants and no breakdown by economic activity.
 - The bridge rules test the published figures against each other. They cannot tell whether an item is correct, only whether the items fit together.

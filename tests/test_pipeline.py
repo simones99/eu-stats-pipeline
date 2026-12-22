@@ -181,21 +181,22 @@ def tables(page: str) -> dict[str, dict[str, list[str]]]:
             if (cells := [html.unescape(c) for c in re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", row)])
         }
         for label, table in re.findall(
-            r"<div class='table'[^>]* aria-label='([^']*)'>(<table>.*?</table>)", page, re.S
+            r"<div class='table'[^>]* aria-label='([^']*)'>(<table.*?</table>)", page, re.S
         )
     }
 
 
 def test_the_values_of_every_mapped_region_are_in_a_table(run):
     page = (run.site / "index.html").read_text(encoding="utf-8")
+    # The value comes first: on a phone the last columns are out of view until one scrolls.
     regions = tables(page)["GDP per inhabitant, EU27 = 100, by region, 2024"]
-    assert regions["Region"] == ["Code", "Country", "Value", "Note"]
-    assert regions["Lombardia"] == ["ITC4", "Italy", "132.0", ""]
-    assert regions["Warszawski stołeczny"] == ["PL91", "Poland", "157.0", "provisional"]
+    assert regions["Region"] == ["Value", "Note", "Country", "Code"]
+    assert regions["Lombardia"] == ["132.0", "", "Italy", "ITC4"]
+    assert regions["Warszawski stołeczny"] == ["157.0", "provisional", "Poland", "PL91"]
     density = tables(page)["Population density, by region, 2024"]
-    assert density["Lombardia"][2] == "434.9"
+    assert density["Lombardia"][0] == "434.9"
     unemployment = tables(page)["Unemployment rate, 15-74 years, by region, 2025"]
-    assert unemployment["Lombardia"][2] == "3.0"
+    assert unemployment["Lombardia"][0] == "3.0"
 
 
 def test_the_values_of_the_time_series_are_in_a_table(run):
@@ -208,8 +209,8 @@ def test_the_values_of_the_time_series_are_in_a_table(run):
 
 def test_every_table_can_be_scrolled_with_the_keyboard(run):
     page = (run.site / "index.html").read_text(encoding="utf-8")
-    boxes = re.findall(r"<div class='table'([^>]*)>\s*<table>", page)
-    assert len(boxes) == page.count("<table>") == 7
+    boxes = re.findall(r"<div class='table'([^>]*)>\s*<table", page)
+    assert len(boxes) == page.count("<table ") == 7
     for box in boxes:
         assert "tabindex='0'" in box
         assert "role='region'" in box
