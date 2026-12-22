@@ -6,6 +6,7 @@ import html
 import json
 import math
 from pathlib import Path
+from urllib.parse import quote
 
 import duckdb
 import pandas as pd
@@ -23,8 +24,15 @@ FOCUS_COUNTRIES = ("IT", "DE", "FR", "ES", "PL")
 EU_AGGREGATE = "EU27_2020"
 BRIDGE_DATASET = "env_ac_aibrid_r2"
 BRIDGE_CHART_ID = "emissions-bridge-chart"
-NO_TOOLBAR = {"displayModeBar": False, "responsive": True}  # it would cover the bar labels
+NO_TOOLBAR = {"displayModeBar": False, "responsive": True}  # it would cover labels and legends
 TOTAL_COLOUR, BRIDGE_ITEM_COLOUR = "#636efa", "#EF553B"
+# Three bars in the chart colours, embedded in the page so that it stays a single file.
+ICON = (
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'>"
+    f"<g fill='{TOTAL_COLOUR}'><rect x='3' y='17' width='7' height='12' rx='1'/>"
+    "<rect x='22' y='3' width='7' height='26' rx='1'/></g>"
+    f"<rect x='12.5' y='10' width='7' height='19' rx='1' fill='{BRIDGE_ITEM_COLOUR}'/></svg>"
+)
 # Steps of the bridge as (mart column, label, sign in the identity).
 BRIDGE_STEPS = (
     ("accounts_total", "Accounts total", 1),
@@ -297,7 +305,13 @@ def build_dashboard(warehouse: Path, geojson_path: Path) -> str:
             markers=True,
             labels={"time_period": "Year", "obs_value": unit, "geo_label": ""},
         )
-        figure_trend.update_layout(margin={"l": 0, "r": 0, "t": 10, "b": 0}, height=360)
+        # Above the plot: beside it, the legend leaves the lines no room on a phone. Placed in the
+        # container, because Plotly does not move a legend tied to the plot when a phone rotates.
+        figure_trend.update_layout(
+            margin={"l": 0, "r": 0, "t": 10, "b": 0},
+            height=360,
+            legend={"orientation": "h", "yref": "container", "yanchor": "top", "y": 1},
+        )
 
         note = f" {lagging} regions have no {year} value yet and are not shown." if lagging else ""
         if map_midpoint is not None:
@@ -318,13 +332,16 @@ def build_dashboard(warehouse: Path, geojson_path: Path) -> str:
             # The first chart loads plotly.js (version matched to the Python package).
             + figure_map.to_html(full_html=False, include_plotlyjs="cdn" if index == 0 else False)
             + "<h3>EU27 and selected Member States</h3>"
-            + figure_trend.to_html(full_html=False, include_plotlyjs=False)
+            + figure_trend.to_html(full_html=False, include_plotlyjs=False, config=NO_TOOLBAR)
             + "</section>"
         )
     sections.append(bridge_section(bridge))
 
     return PAGE_TEMPLATE.format(
-        sections="\n".join(sections), repository=REPOSITORY_URL, retrieved_on=retrieved_on
+        sections="\n".join(sections),
+        repository=REPOSITORY_URL,
+        retrieved_on=retrieved_on,
+        icon=quote(ICON),
     )
 
 
@@ -334,6 +351,7 @@ PAGE_TEMPLATE = """<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>EU regional statistics</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,{icon}">
 <style>
   body {{ font-family: system-ui, sans-serif; max-width: 1100px; margin: 0 auto;
          padding: 16px; color: #1f2933; background: #ffffff; }}

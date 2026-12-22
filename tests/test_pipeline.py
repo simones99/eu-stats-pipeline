@@ -5,7 +5,10 @@ checks: the Netherlands and Portugal carry NUTS 2021 codes next to NUTS 2024 one
 and Poland has a declared break in series after the 2021 census.
 """
 
+import json
 import re
+import xml.etree.ElementTree as ET
+from urllib.parse import unquote
 
 import duckdb
 
@@ -86,6 +89,56 @@ def test_dashboard_has_one_section_per_indicator_and_one_for_the_emissions_bridg
 def test_dashboard_sections_link_to_the_eurostat_dataset(run):
     page = (run.site / "index.html").read_text()
     assert "https://ec.europa.eu/eurostat/databrowser/view/demo_r_d3dens/default/table" in page
+
+
+def time_series_charts(page: str) -> dict[str, tuple[dict, dict]]:
+    """Plotly layout and config of the chart under each "EU27 and selected Member States"."""
+    charts = {}
+    for section in page.split("<h2>")[1:]:
+        _, heading, chart = section.partition("<h3>EU27 and selected Member States</h3>")
+        if heading:
+            arguments = chart.split("Plotly.newPlot(", 1)[1].split("[", 1)[1]
+            decoder = json.JSONDecoder()
+            _, end = decoder.raw_decode("[" + arguments)
+            rest = arguments[end - 1 :].lstrip(", \n")
+            layout, end = decoder.raw_decode(rest)
+            config, _ = decoder.raw_decode(rest[end:].lstrip(", \n"))
+            charts[section.split("</h2>")[0]] = layout, config
+    return charts
+
+
+def test_time_series_legends_sit_above_the_plot_and_leave_it_the_full_width(run):
+    # Beside the plot, the legend took 308 of the 390 pixels of a phone and covered the lines.
+    charts = time_series_charts((run.site / "index.html").read_text(encoding="utf-8"))
+    assert list(charts) == [
+        "GDP per inhabitant, EU27 = 100",
+        "Population density",
+        "Unemployment rate, 15-74 years",
+    ]
+    for title, (layout, _) in charts.items():
+        legend = layout["legend"]
+        assert legend.get("orientation") == "h", title
+        # Pinned to the top of the chart's box, where Plotly reserves its height. Pinned to the
+        # plot area it slid over the lines when a phone was turned from portrait to landscape.
+        position = [legend.get(key) for key in ("yref", "yanchor", "y")]
+        assert position == ["container", "top", 1], title
+
+
+def test_no_toolbar_covers_the_time_series_legends(run):
+    charts = time_series_charts((run.site / "index.html").read_text(encoding="utf-8"))
+    assert [config.get("displayModeBar") for _, config in charts.values()] == [False] * 3
+
+
+def test_dashboard_carries_its_own_icon(run):
+    # Without one, browsers ask for /favicon.ico at the root of the domain, which is a 404.
+    head = (run.site / "index.html").read_text(encoding="utf-8").split("</head>")[0]
+    icon = re.search(
+        r'<link rel="icon" type="image/svg\+xml" href="data:image/svg\+xml,(.+?)">', head
+    )
+    assert icon, "the page declares no icon"
+    image = ET.fromstring(unquote(icon.group(1)))
+    assert image.tag == "{http://www.w3.org/2000/svg}svg"
+    assert len(image) > 0, "the icon is empty"
 
 
 def test_dashboard_footer_gives_sources_and_copyright(run):
