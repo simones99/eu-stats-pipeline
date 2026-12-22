@@ -30,9 +30,9 @@ The index (EU27 = 100) and the density are the series Eurostat publishes, not va
    - `mart_emissions_bridge` puts the emissions bridge on one row per country and year. It is separate from the fact table because its grain is different (twelve items per country and year) and so is its scope (countries outside the EU27, no regions).
 5. **Validation.** dbt tests run on every build. Errors stop the pipeline. Warnings go into the quality report for manual review.
 6. **Outputs.**
-   - `docs/quality-report.md`, structured by the ESS quality dimensions.
+   - `docs/quality-report.md`, structured by the ESS quality dimensions, and the same text as a web page, `site/quality-report.html`.
    - `docs/data-dictionary.md`, generated from the dbt model and column descriptions.
-   - `site/index.html`, a static dashboard.
+   - `site/index.html`, a static dashboard. The two pages in `site/` are published together, so they always describe the same data.
 
 ## Validation rules
 

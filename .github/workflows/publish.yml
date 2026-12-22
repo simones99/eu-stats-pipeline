@@ -1,7 +1,8 @@
 name: publish
 
 # Runs the pipeline on live Eurostat data once a month (or on demand), keeps the
-# outputs as a build artifact for review, and publishes the dashboard to GitHub Pages.
+# outputs as a build artifact for review, and publishes the dashboard and the
+# quality report of the same run to GitHub Pages.
 on:
   schedule:
     - cron: "0 6 3 * *"
@@ -36,8 +37,9 @@ jobs:
             docs/quality-report.md
             docs/data-dictionary.md
             site/index.html
+            site/quality-report.html
             data/raw/manifest.json
-      - name: Package dashboard for Pages
+      - name: Package dashboard and quality report for Pages
         uses: actions/upload-pages-artifact@v5
         with:
           path: site

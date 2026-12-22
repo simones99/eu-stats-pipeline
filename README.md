@@ -23,7 +23,7 @@ GISCO NUTS 2024 ───┘                                                  �
   - Year-on-year changes that need a manual review.
   - NUTS version comparability.
   - Emissions bridge: four rules on the accounting identity between air emissions accounts and emission inventories, its sub-items, its completeness and jumps in its adjustments. Three of them are also written in [VTL](vtl/emissions_bridge.vtl), the SDMX validation language, and checked against the SQL version.
-- **Quality report** structured by the ESS quality dimensions. It reports flag shares (estimated, provisional, break in series), completeness, timeliness and every check result: [docs/quality-report.md](docs/quality-report.md).
+- **Quality report** structured by the ESS quality dimensions. It reports flag shares (estimated, provisional, break in series), completeness, timeliness and every check result. It is [published with the dashboard](https://simones99.github.io/eu-stats-pipeline/quality-report.html), from the same run; [docs/quality-report.md](docs/quality-report.md) is the copy of the last committed run.
 - **Data dictionary** generated from the dbt project: [docs/data-dictionary.md](docs/data-dictionary.md).
 - **Dashboard.** A static HTML page with NUTS 2 maps and national time series (`site/index.html`) for GDP per inhabitant relative to the EU27 average, population density and unemployment, plus the bridge from greenhouse gas accounts to inventories by country, published on [GitHub Pages](https://simones99.github.io/eu-stats-pipeline/).
 
@@ -59,7 +59,7 @@ pytest -q          # unit tests and an offline end-to-end run, including all dbt
 ruff check src tests
 ```
 
-CI runs both on every push, first without vtlengine and then with it: without it the tests that compare VTL and SQL are skipped. The `publish` workflow runs the pipeline on live data once a month (or on demand). It keeps the quality report, data dictionary and dashboard as a build artifact for review, and deploys the dashboard to GitHub Pages.
+CI runs both on every push, first without vtlengine and then with it: without it the tests that compare VTL and SQL are skipped. The `publish` workflow runs the pipeline on live data once a month (or on demand). It keeps the quality report, data dictionary and dashboard as a build artifact for review, and deploys the dashboard and the quality report to GitHub Pages together.
 
 ## Project layout
 
@@ -68,7 +68,7 @@ config/datasets.yml   indicators and national tables, SDMX keys, plausibility ra
 src/eustats/          ingestion, loading, report, dictionary, dashboard, CLI
 dbt/                  staging and mart models, data tests, reference seeds
 vtl/                  emissions bridge rules in VTL
-docs/                 methodology, quality report and data dictionary (latest live run)
+docs/                 methodology, quality report and data dictionary (last committed live run)
 tests/                pytest suite and offline fixtures
 ```
 

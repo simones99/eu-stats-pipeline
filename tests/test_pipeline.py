@@ -359,6 +359,46 @@ def test_the_values_of_the_bridge_are_written_right_of_their_bars(run):
     assert labels["x"] == pytest.approx(right_ends, abs=2)
 
 
+def test_the_quality_report_is_published_next_to_the_dashboard(run):
+    page = (run.site / "index.html").read_text(encoding="utf-8")
+    links = re.findall(r'<a href="([^"]+)">(?:data )?quality report</a>', page)
+    assert links == ["quality-report.html"] * 2  # introduction and footer
+    report = (run.site / links[0]).read_text(encoding="utf-8")
+    # The manifest identifies the files of this run, so the report describes the same data.
+    manifest = json.loads((run.raw_dir / "manifest.json").read_text(encoding="utf-8"))
+    checksums = [entry["sha256"][:12] for entry in manifest["files"]]
+    assert len(checksums) == 9
+    assert [value for value in checksums if f"<td>{value}</td>" not in report] == []
+
+
+def test_the_links_of_the_published_report_work_outside_the_repository(run):
+    # The report in docs/ links to its neighbours by file name; they are not on the site.
+    report = (run.site / "quality-report.html").read_text(encoding="utf-8")
+    links = dict(re.findall(r'<a href="([^"]+)">([^<]+)</a>', report))
+    documents = "https://github.com/simones99/eu-stats-pipeline/blob/main/docs/"
+    assert links[documents + "methodology.md"] == "methodology note"
+    assert links[documents + "data-dictionary.md"] == "data dictionary"
+    assert links["index.html"] == "Dashboard"
+    local = [link for link in links if not link.startswith("https://")]
+    assert [link for link in local if not (run.site / link).exists()] == []
+
+
+def test_the_tables_of_the_published_report_can_be_scrolled_and_told_apart(run):
+    # Wide tables scroll in their own box on a phone, also by keyboard, each with its own name.
+    report = (run.site / "quality-report.html").read_text(encoding="utf-8")
+    boxes = re.findall(
+        r'<div class="table" tabindex="0" role="region" aria-label="([^"]+)">\s*<table>', report
+    )
+    assert len(boxes) == report.count("<table>") > 0
+    assert boxes[:3] == [
+        "Sources and lineage (table 1)",
+        "Relevance (table 2)",
+        "Relevance (table 3)",
+    ]
+    assert "<th>" not in report  # every header says that it heads a column
+    assert '<th scope="col">sha256_prefix</th>' in report
+
+
 def test_dashboard_carries_its_own_icon(run):
     # Without one, browsers ask for /favicon.ico at the root of the domain, which is a 404.
     head = (run.site / "index.html").read_text(encoding="utf-8").split("</head>")[0]
@@ -378,7 +418,6 @@ def test_dashboard_footer_gives_sources_and_copyright(run):
     assert "© European Union" in text
     assert "© EuroGeographics for the administrative boundaries" in text
     assert "https://github.com/simones99/eu-stats-pipeline" in text
-    assert "docs/quality-report.md" in text
     assert "docs/methodology.md" in text
     assert re.search(r"Data retrieved on \d{4}-\d{2}-\d{2}", text)
 
