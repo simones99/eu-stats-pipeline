@@ -34,7 +34,8 @@ SERIES_STYLES = {
 
 BRIDGE_DATASET = "env_ac_aibrid_r2"
 BRIDGE_CHART_ID = "emissions-bridge-chart"
-NO_TOOLBAR = {"displayModeBar": False, "responsive": True, "scrollZoom": False}
+# The toolbar would cover labels, legends and colour bars, and its tools need a mouse.
+CHART_CONFIG = {"displayModeBar": False, "responsive": True, "scrollZoom": False}
 TOTAL_COLOUR, BRIDGE_ITEM_COLOUR = "#636efa", "#EF553B"
 # Three bars in the chart colours, embedded in the page so that it stays a single file.
 ICON = (
@@ -85,7 +86,8 @@ def _chart(figure: go.Figure, **options) -> str:
     if figure.data[0].type != "choropleth":
         figure.update_xaxes(fixedrange=True)
         figure.update_yaxes(fixedrange=True)
-    return figure.to_html(**{"full_html": False, "include_plotlyjs": False} | options)
+    defaults = {"full_html": False, "include_plotlyjs": False, "config": CHART_CONFIG}
+    return figure.to_html(**defaults | options)
 
 
 def _join_names(names: list[str]) -> str:
@@ -229,11 +231,11 @@ def bridge_section(bridge: pd.DataFrame) -> str:
         f"The gap is widest in {_join_names(widest)}; for the EU27 it is "
         f"{eu_row['gap_pct_of_inventory']:+.1f} %.</p>"
         f"<h3>Gap between accounts and inventories, {year}</h3>"
-        + _chart(_gap_chart(current), config=NO_TOOLBAR)
+        + _chart(_gap_chart(current))
         + f"<h3>The bridge by country, {year}</h3>"
         "<p><label>Country: <select id='emissions-bridge-country'>"
         f"{options}</select></label></p>"
-        + _chart(_bridge_chart(eu_row), config=NO_TOOLBAR, div_id=BRIDGE_CHART_ID)
+        + _chart(_bridge_chart(eu_row), div_id=BRIDGE_CHART_ID)
         + BRIDGE_SCRIPT.replace("STEPS_BY_GEO", json.dumps(steps_by_geo)).replace(
             "CHART_ID", BRIDGE_CHART_ID
         )
@@ -353,13 +355,9 @@ def build_dashboard(warehouse: Path, geojson_path: Path) -> str:
             f"{scale_note}; outermost regions are outside the frame."
             f"{html.escape(note)}</p>"
             # The first chart loads plotly.js (version matched to the Python package).
-            + _chart(
-                figure_map,
-                include_plotlyjs="cdn" if index == 0 else False,
-                config={"scrollZoom": False},
-            )
+            + _chart(figure_map, include_plotlyjs="cdn" if index == 0 else False)
             + "<h3>EU27 and selected Member States</h3>"
-            + _chart(figure_trend, config=NO_TOOLBAR)
+            + _chart(figure_trend)
             + "</section>"
         )
     sections.append(bridge_section(bridge))

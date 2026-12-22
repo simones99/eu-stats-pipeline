@@ -163,9 +163,10 @@ def test_time_series_do_not_rely_on_colour_alone(run):
         assert len(set(markers.values())) == len(traces), title
 
 
-def test_no_toolbar_covers_the_time_series_legends(run):
-    charts = time_series_charts((run.site / "index.html").read_text(encoding="utf-8"))
-    assert [config.get("displayModeBar") for _, _, config in charts.values()] == [False] * 3
+def test_no_chart_has_a_toolbar(run):
+    # It covered the legends and the top of the maps' colour bar, and its icons were too pale.
+    charts = plotly_charts((run.site / "index.html").read_text(encoding="utf-8"))
+    assert [config.get("displayModeBar") for _, _, config in charts] == [False] * 8
 
 
 def test_dashboard_carries_its_own_icon(run):
