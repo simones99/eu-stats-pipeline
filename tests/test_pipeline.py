@@ -152,7 +152,7 @@ def test_every_country_keeps_its_place_and_colour_in_all_time_series(run):
     charts = time_series_charts((run.site / "index.html").read_text(encoding="utf-8"))
     for title, (traces, _, _) in charts.items():
         assert [(trace["name"], trace["line"]["color"]) for trace in traces] == [
-            ("European Union - 27 countries (from 2020)", "#1f2933"),
+            ("EU27", "#1f2933"),
             ("Italy", "#5471f5"),
             ("Poland", "#7d1b9f"),
         ], title
@@ -202,7 +202,7 @@ def test_the_values_of_every_mapped_region_are_in_a_table(run):
 def test_the_values_of_the_time_series_are_in_a_table(run):
     page = (run.site / "index.html").read_text(encoding="utf-8")
     density = tables(page)["Population density, by year"]
-    assert density["Year"] == ["European Union - 27 countries (from 2020)", "Italy", "Poland"]
+    assert density["Year"] == ["EU27", "Italy", "Poland"]
     assert density["2015"][:2] == ["108.1", "205.8"]
     assert density["2024"][:2] == ["109.7", "198.0"]
 
@@ -231,7 +231,7 @@ def test_every_chart_is_described_in_words(run):
     )
     assert unemployment_series.startswith(
         "Line chart, 2015-2025. Unemployment rate, 15-74 years (Percentage of labour force). "
-        "From 2015 to 2025: European Union - 27 countries (from 2020) from 10.1 to 6.0; "
+        "From 2015 to 2025: EU27 from 10.1 to 6.0; "
         "Italy from 11.9 to 6.1; Poland from "
     )
     assert "Malta (+214.0 %), Denmark (+135.1 %) and Lithuania (+47.0 %)" in gap

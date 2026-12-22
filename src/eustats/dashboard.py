@@ -355,6 +355,8 @@ def build_dashboard(warehouse: Path, geojson_path: Path) -> str:
             "where f.geo in ?",
             [list(SERIES_STYLES)],
         ).df()
+        # Eurostat's long name does not fit in a legend on a small phone.
+        series.loc[series["geo"] == EU_AGGREGATE, "geo_label"] = "EU27"
         bridge = con.execute("select * from marts.mart_emissions_bridge").df()
 
     sections = []
