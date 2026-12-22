@@ -152,7 +152,7 @@ def test_every_country_keeps_its_place_and_colour_in_all_time_series(run):
     charts = time_series_charts((run.site / "index.html").read_text(encoding="utf-8"))
     for title, (traces, _, _) in charts.items():
         assert [(trace["name"], trace["line"]["color"]) for trace in traces] == [
-            ("European Union - 27 countries (from 2020)", "#1f2933"),
+            ("EU27", "#1f2933"),
             ("Italy", "#5471f5"),
             ("Poland", "#7d1b9f"),
         ], title
@@ -202,7 +202,7 @@ def test_the_values_of_every_mapped_region_are_in_a_table(run):
 def test_the_values_of_the_time_series_are_in_a_table(run):
     page = (run.site / "index.html").read_text(encoding="utf-8")
     density = tables(page)["Population density, by year"]
-    assert density["Year"] == ["European Union - 27 countries (from 2020)", "Italy", "Poland"]
+    assert density["Year"] == ["EU27", "Italy", "Poland"]
     assert density["2015"][:2] == ["108.1", "205.8"]
     assert density["2024"][:2] == ["109.7", "198.0"]
 
@@ -219,7 +219,8 @@ def test_every_table_can_be_scrolled_with_the_keyboard(run):
 def test_every_chart_is_described_in_words(run):
     page = (run.site / "index.html").read_text(encoding="utf-8")
     descriptions = [
-        html.unescape(label) for label in re.findall(r"<div role='img' aria-label='([^']*)'", page)
+        html.unescape(label)
+        for label in re.findall(r"<div class='needs-charts' role='img' aria-label='([^']*)'", page)
     ]
     assert len(descriptions) == len(plotly_charts(page))
     *_, unemployment_map, unemployment_series, gap, bridge = descriptions
@@ -231,7 +232,7 @@ def test_every_chart_is_described_in_words(run):
     )
     assert unemployment_series.startswith(
         "Line chart, 2015-2025. Unemployment rate, 15-74 years (Percentage of labour force). "
-        "From 2015 to 2025: European Union - 27 countries (from 2020) from 10.1 to 6.0; "
+        "From 2015 to 2025: EU27 from 10.1 to 6.0; "
         "Italy from 11.9 to 6.1; Poland from "
     )
     assert "Malta (+214.0 %), Denmark (+135.1 %) and Lithuania (+47.0 %)" in gap
@@ -267,6 +268,52 @@ def test_a_country_name_cannot_end_the_script_that_holds_it(run):
         bridge = con.execute("select * from marts.mart_emissions_bridge").df()
     bridge["geo_label"] = bridge["geo_label"].replace("Italy", "</script><b>Italy")
     assert "</script><b>" not in bridge_section(bridge)
+
+
+def contrast(one: str, other: str) -> float:
+    """Contrast ratio of two #rrggbb colours, as WCAG 2.2 defines it."""
+
+    def luminance(colour: str) -> float:
+        channels = [int(colour[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+        linear = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+        return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+    darker, lighter = sorted((luminance(one), luminance(other)))
+    return (lighter + 0.05) / (darker + 0.05)
+
+
+def test_bars_stand_out_from_the_plot_background(run):
+    # WCAG 1.4.11 asks for 3:1. The orange of the bridge items had 2.93:1.
+    assert round(contrast("#000000", "#ffffff"), 1) == 21
+    *_, (gap, layout, _), (bridge, _, _) = plotly_charts(
+        (run.site / "index.html").read_text(encoding="utf-8")
+    )
+    background = layout["template"]["layout"]["plot_bgcolor"]
+    bars = [gap[0]["marker"]["color"]]
+    bars += [bridge[0][part]["marker"]["color"] for part in ("increasing", "decreasing", "totals")]
+    assert min(contrast(colour, background) for colour in bars) >= 3, bars
+
+
+def test_the_content_is_in_the_main_landmark_and_the_footer_is_not(run):
+    page = (run.site / "index.html").read_text(encoding="utf-8")
+    assert page.count("<main>") == page.count("</main>") == 1
+    before, rest = page.split("<body>")[1].split("<main>")
+    main, after = rest.split("</main>")
+    assert before.strip() == ""
+    assert "<h1>" in main
+    assert main.count("<section>") == 4
+    assert after.strip().startswith("<footer>")
+
+
+def test_without_scripts_the_page_says_so_and_points_to_the_tables(run):
+    # The page starts in this state and a script ends it. That, and what happens when Plotly
+    # does not load, was checked in a browser.
+    page = (run.site / "index.html").read_text(encoding="utf-8")
+    assert '<html lang="en" class="no-charts">' in page
+    notice = re.search(r'<p class="notice">(.*?)</p>', page.split("<section>")[0], re.S)
+    assert notice, "no notice before the first section"
+    assert "JavaScript" in notice.group(1)
+    assert "tables" in notice.group(1)
 
 
 def test_dashboard_carries_its_own_icon(run):
