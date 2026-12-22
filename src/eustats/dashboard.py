@@ -132,11 +132,17 @@ def _signed(value: float) -> str:
 
 
 def _bridge_values(row: pd.Series) -> dict[str, list]:
-    """Signed bar lengths and their labels for one country, in the order of BRIDGE_STEPS."""
+    """Signed bar lengths, right ends of the bars and labels, in the order of BRIDGE_STEPS."""
     values = [sign * float(row[column]) for column, _, sign in BRIDGE_STEPS]
     is_total = [column.endswith("_total") for column, _, _ in BRIDGE_STEPS]
+    right_ends = []
+    level = 0.0
+    for value, total in zip(values, is_total, strict=True):
+        previous, level = level, value if total else level + value
+        right_ends.append(level if total else max(previous, level))
     return {
         "x": values,
+        "right_ends": right_ends,
         "text": [
             f"{value:,.0f}" if total else _signed(value)
             for value, total in zip(values, is_total, strict=True)
@@ -185,20 +191,34 @@ def _gap_chart(bridge: pd.DataFrame) -> go.Figure:
 
 
 def _bridge_chart(row: pd.Series) -> go.Figure:
+    values = _bridge_values(row)
+    labels = [label.replace(" on the ", "<br>on the ") for _, label, _ in BRIDGE_STEPS]
     figure = go.Figure(
         go.Waterfall(
-            **_bridge_values(row),
-            y=[label.replace(" on the ", "<br>on the ") for _, label, _ in BRIDGE_STEPS],
+            x=values["x"],
+            text=values["text"],
+            y=labels,
             measure=["absolute", "relative", "relative", "relative", "total"],
             orientation="h",
-            textposition="outside",
-            cliponaxis=False,
+            textposition="none",
             width=0.5,
             totals_marker_color=TOTAL_COLOUR,
             increasing_marker_color=BRIDGE_ITEM_COLOUR,
             decreasing_marker_color=BRIDGE_ITEM_COLOUR,
             hovertemplate="%{y}: %{text} thousand tonnes<extra></extra>",
         )
+    )
+    # A waterfall writes negative values left of the bar, where a long bar leaves no room on a
+    # phone. A second trace writes all of them on the right, in the margin kept for the totals.
+    figure.add_scatter(
+        x=values["right_ends"],
+        y=labels,
+        text=values["text"],
+        texttemplate="\N{NO-BREAK SPACE}%{text}",  # keeps the minus sign off the bar
+        mode="text",
+        textposition="middle right",
+        cliponaxis=False,
+        hoverinfo="skip",
     )
     figure.update_xaxes(title="Thousand tonnes<br>of CO2 equivalent", tickformat=",", nticks=5)
     figure.update_yaxes(autorange="reversed", ticksuffix=" ")
@@ -300,8 +320,8 @@ BRIDGE_SCRIPT = """<script>
 (() => {
   const steps = STEPS_BY_GEO;
   document.getElementById("emissions-bridge-country").addEventListener("change", (event) => {
-    const { x, text, description } = steps[event.target.value];
-    Plotly.restyle("CHART_ID", { x: [x], text: [text] });
+    const { x, right_ends, text, description } = steps[event.target.value];
+    Plotly.restyle("CHART_ID", { x: [x, right_ends], text: [text, text] });
     const image = document.getElementById("CHART_ID").closest("[role=img]");
     image.setAttribute("aria-label", description);
     document.getElementById("emissions-bridge-status").textContent = description;
