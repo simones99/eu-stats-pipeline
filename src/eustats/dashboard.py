@@ -200,7 +200,7 @@ def _bridge_chart(row: pd.Series) -> go.Figure:
             hovertemplate="%{y}: %{text} thousand tonnes<extra></extra>",
         )
     )
-    figure.update_xaxes(title="Thousand tonnes of CO2 equivalent", tickformat=",", nticks=5)
+    figure.update_xaxes(title="Thousand tonnes<br>of CO2 equivalent", tickformat=",", nticks=5)
     figure.update_yaxes(autorange="reversed", ticksuffix=" ")
     figure.update_layout(margin={"l": 0, "r": 70, "t": 10, "b": 0}, height=320, showlegend=False)
     return figure

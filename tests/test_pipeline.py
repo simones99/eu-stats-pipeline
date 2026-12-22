@@ -335,6 +335,13 @@ def test_the_page_can_announce_the_bridge_of_the_selected_country(run):
     assert selector < page.index(status) < chart
 
 
+def test_the_unit_of_the_bridge_chart_is_on_two_lines(run):
+    # On one line it was 6 pixels too wide for a phone of 320 pixels.
+    charts = plotly_charts((run.site / "index.html").read_text(encoding="utf-8"))
+    title = charts[-1][1]["xaxis"]["title"]["text"]
+    assert title == "Thousand tonnes<br>of CO2 equivalent"
+
+
 def test_dashboard_carries_its_own_icon(run):
     # Without one, browsers ask for /favicon.ico at the root of the domain, which is a 404.
     head = (run.site / "index.html").read_text(encoding="utf-8").split("</head>")[0]
