@@ -18,10 +18,20 @@ DATABROWSER_URL = "https://ec.europa.eu/eurostat/databrowser/view/{code}/default
 SEQUENTIAL_SCALE = "Viridis"
 DIVERGING_SCALE = "BrBG"
 
-# Member States shown in the time-series charts next to the EU27 aggregate.
-FOCUS_COUNTRIES = ("IT", "DE", "FR", "ES", "PL")
-
 EU_AGGREGATE = "EU27_2020"
+# Lines of the time-series charts, in legend order. A colour belongs to a country, so it does
+# not depend on which others have data. The aggregate is the reference and takes the ink of the
+# text. The five hues stay apart in every pair, also for colour-blind readers, and have at
+# least 3:1 contrast with the plot background.
+SERIES_COLOURS = {
+    EU_AGGREGATE: "#1f2933",
+    "IT": "#5471f5",
+    "DE": "#893a0e",
+    "FR": "#529420",
+    "ES": "#db4da7",
+    "PL": "#7d1b9f",
+}
+
 BRIDGE_DATASET = "env_ac_aibrid_r2"
 BRIDGE_CHART_ID = "emissions-bridge-chart"
 NO_TOOLBAR = {"displayModeBar": False, "responsive": True}  # it would cover labels and legends
@@ -252,8 +262,8 @@ def build_dashboard(warehouse: Path, geojson_path: Path) -> str:
             "f.time_period, f.obs_value "
             "from marts.fct_indicator_values as f "
             "inner join marts.dim_geo as g using (geo) "
-            "where f.geo_level = 'eu_aggregate' or f.geo in ?",
-            [list(FOCUS_COUNTRIES)],
+            "where f.geo in ?",
+            [list(SERIES_COLOURS)],
         ).df()
         bridge = con.execute("select * from marts.mart_emissions_bridge").df()
 
@@ -297,11 +307,14 @@ def build_dashboard(warehouse: Path, geojson_path: Path) -> str:
         figure_map.update_layout(margin={"l": 0, "r": 0, "t": 0, "b": 0}, height=520)
 
         trend = series[series["indicator_id"] == indicator_id].sort_values("time_period")
+        labels = dict(zip(trend["geo"], trend["geo_label"], strict=True))
         figure_trend = px.line(
             trend,
             x="time_period",
             y="obs_value",
             color="geo_label",
+            category_orders={"geo_label": [labels[geo] for geo in SERIES_COLOURS if geo in labels]},
+            color_discrete_map={labels[geo]: SERIES_COLOURS[geo] for geo in labels},
             markers=True,
             labels={"time_period": "Year", "obs_value": unit, "geo_label": ""},
         )
