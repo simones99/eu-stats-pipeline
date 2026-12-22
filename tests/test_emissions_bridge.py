@@ -4,21 +4,10 @@ Expected figures are the values Eurostat published for 2024 (dataset updated 30 
 2026), copied from the data browser and rounded; gaps are worked out by hand from them.
 """
 
-import csv
-import shutil
-
 import duckdb
 import pytest
 
-from eustats import cli
-from eustats.cli import FIXTURES, Paths, main
-
-
-@pytest.fixture(scope="module")
-def run(tmp_path_factory):
-    out = tmp_path_factory.mktemp("bridge")
-    assert main(["run", "--offline", "--out", str(out)]) == 0
-    return Paths(out)
+from eustats.cli import Paths
 
 
 def query(paths: Paths, sql: str) -> list[tuple]:
@@ -47,37 +36,6 @@ def test_the_mart_puts_the_published_bridge_on_one_row_per_country_and_year(
     assert row[:5] == pytest.approx(published, abs=1)
     assert row[5] == pytest.approx(gap, abs=1)
     assert row[6] == pytest.approx(gap_pct, abs=0.05)
-
-
-@pytest.fixture
-def run_with(tmp_path, monkeypatch):
-    """Run the offline pipeline on bridge data edited on purpose.
-
-    `edits` maps (geo, item, year) to a new published value, or to None to drop the row.
-    """
-
-    def _run(edits: dict[tuple[str, str, int], str | None]) -> tuple[int, Paths]:
-        fixtures = tmp_path / "fixtures"
-        shutil.copytree(FIXTURES, fixtures)
-        path = fixtures / "emissions_bridge.csv"
-        with path.open(encoding="utf-8", newline="") as handle:
-            reader = csv.DictReader(handle)
-            rows, columns = list(reader), reader.fieldnames
-        pending = dict(edits)
-        with path.open("w", encoding="utf-8", newline="") as handle:
-            writer = csv.DictWriter(handle, columns)
-            writer.writeheader()
-            for row in rows:
-                cell = (row["geo"], row["indic_env"], int(row["TIME_PERIOD"]))
-                value = pending.pop(cell, row["OBS_VALUE"])
-                if value is not None:
-                    writer.writerow(row | {"OBS_VALUE": value})
-        assert not pending, f"cells not found in the fixture: {pending}"
-        monkeypatch.setattr(cli, "FIXTURES", fixtures)
-        paths = Paths(tmp_path / "out")
-        return main(["run", "--offline", "--out", str(paths.out)]), paths
-
-    return _run
 
 
 def flagged(paths: Paths, check: str, columns: str) -> list[tuple]:

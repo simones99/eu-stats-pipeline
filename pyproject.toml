@@ -4,10 +4,15 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "eustats"
-version = "0.2.0"
+version = "0.3.0"
 description = "Reproducible Eurostat regional statistics pipeline with validation and quality reporting"
 requires-python = ">=3.11"
 license = { text = "MIT" }
+
+[project.optional-dependencies]
+# Runs the validation rules written in VTL (`eustats vtl`). AGPL-3.0, while this project is
+# MIT: it stays optional and nothing in the pipeline imports it.
+vtl = ["vtlengine==1.10.1"]
 
 [project.scripts]
 eustats = "eustats.cli:main"

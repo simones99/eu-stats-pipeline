@@ -8,16 +8,6 @@ and Poland has a declared break in series after the 2021 census.
 import re
 
 import duckdb
-import pytest
-
-from eustats.cli import Paths, main
-
-
-@pytest.fixture(scope="module")
-def run(tmp_path_factory):
-    out = tmp_path_factory.mktemp("run")
-    assert main(["run", "--offline", "--out", str(out)]) == 0
-    return Paths(out)
 
 
 def test_all_outputs_are_written(run):
