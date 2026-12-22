@@ -135,6 +135,14 @@ def test_every_country_keeps_its_place_and_colour_in_all_time_series(run):
         ], title
 
 
+def test_time_series_do_not_rely_on_colour_alone(run):
+    charts = time_series_charts((run.site / "index.html").read_text(encoding="utf-8"))
+    for title, (traces, _, _) in charts.items():
+        markers = {trace["name"]: trace["marker"]["symbol"] for trace in traces}
+        assert (markers["Italy"], markers["Poland"]) == ("square", "x"), title
+        assert len(set(markers.values())) == len(traces), title
+
+
 def test_no_toolbar_covers_the_time_series_legends(run):
     charts = time_series_charts((run.site / "index.html").read_text(encoding="utf-8"))
     assert [config.get("displayModeBar") for _, _, config in charts.values()] == [False] * 3
