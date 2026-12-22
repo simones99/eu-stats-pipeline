@@ -240,6 +240,25 @@ def test_every_chart_is_described_in_words(run):
     )
 
 
+def test_tooltips_are_short_and_use_words(run):
+    # A tooltip stays open under the pointer, so a wide one would hide the neighbouring regions.
+    # It also showed raw columns, such as "obs_flag=null".
+    charts = plotly_charts((run.site / "index.html").read_text(encoding="utf-8"))
+    for number, (traces, _, _) in enumerate(charts[:6]):
+        for trace in traces:
+            assert not re.search(r"obs_flag|geo=|=%", trace["hovertemplate"]), number
+    gdp_map = charts[0][0][0]
+    notes = dict(zip(gdp_map["locations"], gdp_map["customdata"], strict=True))
+    assert notes["PL91"] == ["PL91", 157.0, "<br>provisional"]
+    assert notes["ITC4"] == ["ITC4", 132.0, ""]
+
+
+def test_tooltips_can_be_closed_with_escape(run):
+    # Only that the page listens for the key: what it does was checked in a browser.
+    page = (run.site / "index.html").read_text(encoding="utf-8")
+    assert re.search(r"addEventListener\(\s*\"keydown\".*?\"Escape\"", page, re.S)
+
+
 def test_dashboard_carries_its_own_icon(run):
     # Without one, browsers ask for /favicon.ico at the root of the domain, which is a 404.
     head = (run.site / "index.html").read_text(encoding="utf-8").split("</head>")[0]

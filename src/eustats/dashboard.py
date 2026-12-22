@@ -304,6 +304,28 @@ BRIDGE_SCRIPT = """<script>
 </script>"""
 
 
+# Plotly closes a tooltip as soon as the pointer leaves the mark, and has no key to close it.
+# Here the pointer can move onto the tooltip, for example to read it magnified, and Escape
+# closes it (WCAG 1.4.13).
+TOOLTIP_SCRIPT = """<script>
+(() => {
+  const inTooltip = (node) => node instanceof Element && node.closest(".hoverlayer");
+  const closeTooltips = () =>
+    document.querySelectorAll(".js-plotly-plot").forEach((chart) => Plotly.Fx.unhover(chart));
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") closeTooltips();
+  });
+  document.addEventListener("mouseout", (event) => {
+    if (inTooltip(event.relatedTarget)) event.stopPropagation();
+    else if (inTooltip(event.target)) closeTooltips();
+  }, true);
+  document.addEventListener("mousemove", (event) => {
+    if (inTooltip(event.target)) event.stopPropagation();
+  }, true);
+})();
+</script>"""
+
+
 def build_dashboard(warehouse: Path, geojson_path: Path) -> str:
     geojson = json.loads(geojson_path.read_text(encoding="utf-8"))
     with duckdb.connect(str(warehouse), read_only=True) as con:
@@ -343,6 +365,9 @@ def build_dashboard(warehouse: Path, geojson_path: Path) -> str:
         current["colour_value"] = (
             current["obs_value"].map(math.log10) if map_log_scale else current["obs_value"]
         )
+        current["note_line"] = current["note"].where(
+            current["note"] == "", "<br>" + current["note"]
+        )
         colour_scale, colour_range = map_colours(current["colour_value"], map_midpoint)
         figure_map = px.choropleth(
             current,
@@ -351,10 +376,14 @@ def build_dashboard(warehouse: Path, geojson_path: Path) -> str:
             locations="geo",
             color="colour_value",
             hover_name="geo_label",
-            hover_data={"geo": True, "obs_value": ":,.1f", "obs_flag": True, "colour_value": False},
+            custom_data=["geo", "obs_value", "note_line"],
             color_continuous_scale=colour_scale,
             range_color=colour_range,
-            labels={"obs_value": unit, "colour_value": ""},
+            labels={"colour_value": ""},
+        )
+        figure_map.update_traces(
+            hovertemplate="<b>%{hovertext}</b> (%{customdata[0]})<br>"
+            "%{customdata[1]:,.1f}%{customdata[2]}<extra></extra>"
         )
         if map_log_scale:
             ticks = log_ticks(10 ** colour_range[0], 10 ** colour_range[1])
@@ -387,7 +416,10 @@ def build_dashboard(warehouse: Path, geojson_path: Path) -> str:
             markers=True,
             labels={"time_period": "Year", "obs_value": unit, "geo_label": ""},
         )
-        figure_trend.update_traces(marker_size=8)  # large enough to tell the shapes apart
+        figure_trend.update_traces(
+            marker_size=8,  # large enough to tell the shapes apart
+            hovertemplate="%{fullData.name}<br>%{x}: %{y:,.1f}<extra></extra>",
+        )
         # Above the plot: beside it, the legend leaves the lines no room on a phone. Placed in the
         # container, because Plotly does not move a legend tied to the plot when a phone rotates.
         figure_trend.update_layout(
@@ -462,7 +494,7 @@ def build_dashboard(warehouse: Path, geojson_path: Path) -> str:
     sections.append(bridge_section(bridge))
 
     return PAGE_TEMPLATE.format(
-        sections="\n".join(sections),
+        sections="\n".join(sections) + TOOLTIP_SCRIPT,
         repository=REPOSITORY_URL,
         retrieved_on=retrieved_on,
         icon=quote(ICON),
@@ -482,12 +514,15 @@ PAGE_TEMPLATE = """<!doctype html>
   h1 {{ margin-bottom: 4px; }}
   section {{ border-top: 1px solid #d9e2ec; padding-top: 16px; margin-top: 24px; }}
   .meta {{ color: #52606d; font-size: 0.9rem; }}
-  .table {{ overflow-x: auto; }}
+  details {{ margin: 12px 0 24px; }}
+  .table {{ overflow: auto; max-height: 70vh; margin-top: 8px; }}
+  thead th {{ position: sticky; top: 0; background: #ffffff; }}
   table {{ border-collapse: collapse; font-size: 0.85rem; font-variant-numeric: tabular-nums; }}
   th, td {{ padding: 4px 10px; text-align: right; border-bottom: 1px solid #d9e2ec; }}
   td, tbody th {{ white-space: nowrap; }}
   th:first-child {{ text-align: left; }}
   summary, select {{ font: inherit; }}
+  .hoverlayer .hovertext {{ pointer-events: all !important; }}
   footer {{ border-top: 1px solid #d9e2ec; margin-top: 32px; padding-top: 12px;
            color: #52606d; font-size: 0.85rem; }}
 </style>
