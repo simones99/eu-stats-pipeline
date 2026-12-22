@@ -149,8 +149,8 @@ def _bridge_table(bridge: pd.DataFrame) -> str:
 def bridge_section(bridge: pd.DataFrame) -> str:
     """Section on the bridge from emissions accounts to inventories, from the mart's rows.
 
-    It shows the latest year the EU27 bridge is reported for: the year after that is
-    published too, but only as early estimates that mostly repeat the bridge items.
+    It shows the latest year for which the EU27 bridge is reported rather than estimated:
+    for most countries the year after that repeats the bridge items of the year before.
     """
     bridge = bridge.assign(
         name=bridge["geo_label"].where(bridge["geo"] != EU_AGGREGATE, "EU27").fillna(bridge["geo"])
@@ -172,8 +172,12 @@ def bridge_section(bridge: pd.DataFrame) -> str:
     missing = sorted(set(bridge["name"]) - set(current["name"]))
     if missing:
         notes.append(f"No complete bridge for {year}: {html.escape(', '.join(missing))}.")
-    if (estimated := int(complete["time_period"].max())) > year:
-        notes.append(f"Values for {estimated} are early estimates and are not shown.")
+    if (last_year := int(complete["time_period"].max())) > year:
+        estimated = complete.loc[complete["time_period"] == last_year, "has_estimated_items"]
+        notes.append(
+            f"{last_year} is not shown: {estimated.sum()} of its {len(estimated)} bridges "
+            "contain estimated or imputed items."
+        )
 
     by_name = countries.sort_values("name")
     choices = pd.concat([eu_row.to_frame().T, by_name])

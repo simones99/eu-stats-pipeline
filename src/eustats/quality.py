@@ -83,7 +83,15 @@ def build_report(warehouse: Path, run_results_path: Path) -> str:
                    year(current_date) - max(time_period) as years_since_reference
             from marts.fct_indicator_values
             where obs_value is not null
-            group by indicator_id order by indicator_id
+            group by indicator_id
+            union all
+            select 'emissions_bridge',
+                   max(time_period),
+                   strftime(max(source_last_update), '%Y-%m-%d'),
+                   year(current_date) - max(time_period)
+            from marts.mart_emissions_bridge
+            where is_complete
+            order by indicator_id
             """,
         )
         accuracy = _query(
@@ -149,6 +157,62 @@ def build_report(warehouse: Path, run_results_path: Path) -> str:
         coherence_failures = _query(
             con, "select * from quality.assert_regional_population_matches_national"
         )
+        bridge_coverage = _query(
+            con,
+            """
+            select 'env_ac_aibrid_r2' as dataset_code,
+                   min(time_period) as first_year, max(time_period) as last_year,
+                   count(distinct geo) filter (where is_eu27) as member_states,
+                   count(distinct geo) filter (where not is_eu27 and geo <> 'EU27_2020')
+                       as other_countries
+            from marts.mart_emissions_bridge
+            """,
+        )
+        bridge_gaps = _query(
+            con,
+            """
+            select q.geo, g.geo_label, q.time_period as year, count(*) as missing_items
+            from quality.assert_emissions_bridge_is_complete as q
+            left join staging.stg_eurostat__geo as g on g.geo = q.geo
+            group by all order by q.geo, year
+            """,
+        )
+        estimated_years = con.execute(
+            """
+            select time_period, count(*) filter (where has_estimated_items), count(*)
+            from marts.mart_emissions_bridge
+            where is_complete
+            group by time_period
+            having avg(has_estimated_items::int) > 0.5
+            order by time_period
+            """
+        ).fetchall()
+        cells, additive_cells, broken, not_additive = con.execute(
+            """
+            select count(*) filter (where is_complete),
+                   count(residents_abroad + residents_abroad_fishing + residents_abroad_land
+                         + residents_abroad_water + residents_abroad_air
+                         + non_residents_on_territory + non_residents_land
+                         + non_residents_water + non_residents_air),
+                   (select count(*) from quality.assert_emissions_bridge_identity),
+                   (select count(distinct (geo, time_period))
+                    from quality.assert_emissions_bridge_sub_items_add_up)
+            from marts.mart_emissions_bridge
+            """
+        ).fetchone()
+        adjustment_jumps = _query(
+            con,
+            """
+            select geo, previous_period || '-' || time_period as years,
+                   printf('%+.1f %%', previous_pct) as previous_share,
+                   printf('%+.1f %%', adjustments_pct) as share,
+                   printf('%+.1f pp', change_pp) as change,
+                   case when has_estimated_items then 'yes' else '' end as estimated,
+                   case when has_break then 'yes' else '' end as series_break
+            from quality.assert_no_emissions_adjustment_jumps
+            order by geo, years
+            """,
+        )
 
     failed = tests[tests["status"].isin(["fail", "error"])]
     warned = tests[tests["status"] == "warn"]
@@ -177,6 +241,10 @@ def build_report(warehouse: Path, run_results_path: Path) -> str:
         "Indicators, coverage of the EU27 Member States and NUTS 2024 level-2 regions.",
         "",
         _markdown_table(indicators),
+        "Bridge from air emissions accounts to emission inventories (greenhouse gases, "
+        "national level):",
+        "",
+        _markdown_table(bridge_coverage),
         "## 2. Accuracy and reliability",
         "",
         "Share of observations by Eurostat status flag (combined flags count for each component).",
@@ -186,6 +254,14 @@ def build_report(warehouse: Path, run_results_path: Path) -> str:
         "regions of the EU27:",
         "",
         _markdown_table(completeness),
+        "Emissions bridge, items without a value for the EU27 and its Member States since the "
+        "first complete year:",
+        "",
+        _markdown_table(bridge_gaps),
+        *(
+            f"In {year}, {estimated} of {total} bridges contain estimated or imputed items.\n"
+            for year, estimated, total in estimated_years
+        ),
         "Validation checks (dbt tests):",
         "",
         _markdown_table(tests),
@@ -203,6 +279,14 @@ def build_report(warehouse: Path, run_results_path: Path) -> str:
         "All countries and years are within tolerance.\n"
         if coherence_failures.empty
         else _markdown_table(coherence_failures),
+        "**Emissions accounts vs inventories.** Accounts total, minus residents abroad, plus "
+        "non-residents on the territory, plus other adjustments must give the inventory total. "
+        "A cell is one country, or the EU27, in one year.",
+        "",
+        f"The identity holds in {cells - broken} of {cells} cells with all five items; "
+        f"the transport modes add up to their parent items in {additive_cells - not_additive} "
+        f"of {additive_cells} cells with every mode.",
+        "",
         "**NUTS versions.** Regions with recent data but no NUTS 2024 geometry. These are "
         "codes from an older NUTS version: they are kept in `fct_indicator_values` but "
         "excluded from maps and from the coherence check, to avoid double counting.",
@@ -216,6 +300,10 @@ def build_report(warehouse: Path, run_results_path: Path) -> str:
         "source metadata.",
         "",
         _markdown_table(plausibility),
+        "Other adjustments and statistical differences of the emissions bridge, as a share of "
+        "the inventory total: changes above 2 percentage points between consecutive years.",
+        "",
+        _markdown_table(adjustment_jumps),
         "## 6. Accessibility and clarity",
         "",
         "- Source tables: Eurostat data browser links in the lineage table above.",

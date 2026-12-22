@@ -180,7 +180,8 @@ def table_rows(section: str) -> dict[str, list[str]]:
 
 
 def test_the_dashboard_tabulates_the_bridge_of_the_latest_reported_year(section):
-    # 2025 is in the data, but only as early estimates: the section shows 2024.
+    # For 2025 only France, the Netherlands and Sweden have reported a bridge; the other 26,
+    # EU27 included, carry flags "e" or "i". The section shows 2024.
     rows = table_rows(section)
     assert rows["EU27"] == [
         "3,285,738", "307,966", "85,288", "-46,011", "3,017,049", "+268,689", "+8.9 %",
@@ -189,7 +190,7 @@ def test_the_dashboard_tabulates_the_bridge_of_the_latest_reported_year(section)
         "375,884", "18,385", "4,941", "+1,050", "363,490", "+12,395", "+3.4 %",
     ]  # fmt: skip
     assert "2024" in section.split("</p>")[0]
-    assert "2025 are early estimates" in section
+    assert "2025 is not shown: 26 of its 29 bridges contain estimated or imputed items." in section
 
 
 def test_the_dashboard_names_the_countries_with_the_largest_gap(section):
@@ -208,3 +209,25 @@ def test_the_bridge_of_every_tabulated_country_can_be_selected(section):
     options = re.findall(r"<option[^>]*>(.*?)</option>", section)
     assert options[0] == "EU27"
     assert set(options) == set(table_rows(section)) - {"Country"}
+
+
+@pytest.fixture(scope="module")
+def report(run):
+    return (run.docs / "quality-report.md").read_text(encoding="utf-8")
+
+
+def test_the_quality_report_covers_the_bridge_under_each_dimension(report):
+    relevance, rest = report.split("## 2. Accuracy and reliability")
+    accuracy, rest = rest.split("## 3. Timeliness and punctuality")
+    timeliness, rest = rest.split("## 4. Coherence and comparability")
+    coherence, plausibility = rest.split("## 5. Plausibility review")
+
+    # Counts taken from the fixture with a separate script: 576 geo-years have all five items,
+    # 570 also have every transport mode (Serbia reports none). The fixture starts in 2008.
+    assert "| env_ac_aibrid_r2 | 2008 | 2025 | 27 | 5 |" in relevance
+    assert "| IE | Ireland | 2008 | 9 |" in accuracy
+    assert "In 2025, 26 of 29 bridges contain estimated or imputed items." in accuracy
+    assert "| emissions_bridge | 2025 | 2026-11-30 |" in timeliness
+    assert "The identity holds in 576 of 576 cells" in coherence
+    assert "the transport modes add up to their parent items in 570 of 570" in coherence
+    assert "| IS | 2023-2024 | -14.8 % | -0.7 % | +14.1 pp |" in plausibility
