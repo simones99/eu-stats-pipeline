@@ -7,6 +7,8 @@ and Poland has a declared break in series after the 2021 census.
 
 import json
 import re
+import xml.etree.ElementTree as ET
+from urllib.parse import unquote
 
 import duckdb
 
@@ -118,6 +120,18 @@ def test_time_series_legends_sit_above_the_plot_and_leave_it_the_full_width(run)
         # plot area it slid over the lines when a phone was turned from portrait to landscape.
         position = [legend.get(key) for key in ("yref", "yanchor", "y")]
         assert position == ["container", "top", 1], title
+
+
+def test_dashboard_carries_its_own_icon(run):
+    # Without one, browsers ask for /favicon.ico at the root of the domain, which is a 404.
+    head = (run.site / "index.html").read_text(encoding="utf-8").split("</head>")[0]
+    icon = re.search(
+        r'<link rel="icon" type="image/svg\+xml" href="data:image/svg\+xml,(.+?)">', head
+    )
+    assert icon, "the page declares no icon"
+    image = ET.fromstring(unquote(icon.group(1)))
+    assert image.tag == "{http://www.w3.org/2000/svg}svg"
+    assert len(image) > 0, "the icon is empty"
 
 
 def test_dashboard_footer_gives_sources_and_copyright(run):

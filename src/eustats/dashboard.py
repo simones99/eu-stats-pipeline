@@ -6,6 +6,7 @@ import html
 import json
 import math
 from pathlib import Path
+from urllib.parse import quote
 
 import duckdb
 import pandas as pd
@@ -25,6 +26,13 @@ BRIDGE_DATASET = "env_ac_aibrid_r2"
 BRIDGE_CHART_ID = "emissions-bridge-chart"
 NO_TOOLBAR = {"displayModeBar": False, "responsive": True}  # it would cover the bar labels
 TOTAL_COLOUR, BRIDGE_ITEM_COLOUR = "#636efa", "#EF553B"
+# Three bars in the chart colours, embedded in the page so that it stays a single file.
+ICON = (
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'>"
+    f"<g fill='{TOTAL_COLOUR}'><rect x='3' y='17' width='7' height='12' rx='1'/>"
+    "<rect x='22' y='3' width='7' height='26' rx='1'/></g>"
+    f"<rect x='12.5' y='10' width='7' height='19' rx='1' fill='{BRIDGE_ITEM_COLOUR}'/></svg>"
+)
 # Steps of the bridge as (mart column, label, sign in the identity).
 BRIDGE_STEPS = (
     ("accounts_total", "Accounts total", 1),
@@ -330,7 +338,10 @@ def build_dashboard(warehouse: Path, geojson_path: Path) -> str:
     sections.append(bridge_section(bridge))
 
     return PAGE_TEMPLATE.format(
-        sections="\n".join(sections), repository=REPOSITORY_URL, retrieved_on=retrieved_on
+        sections="\n".join(sections),
+        repository=REPOSITORY_URL,
+        retrieved_on=retrieved_on,
+        icon=quote(ICON),
     )
 
 
@@ -340,6 +351,7 @@ PAGE_TEMPLATE = """<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>EU regional statistics</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,{icon}">
 <style>
   body {{ font-family: system-ui, sans-serif; max-width: 1100px; margin: 0 auto;
          padding: 16px; color: #1f2933; background: #ffffff; }}
