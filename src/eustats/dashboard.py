@@ -5,6 +5,7 @@ from __future__ import annotations
 import html
 import json
 import math
+from collections.abc import Iterable
 from pathlib import Path
 from urllib.parse import quote
 
@@ -88,6 +89,23 @@ def _chart(figure: go.Figure, **options) -> str:
         figure.update_yaxes(fixedrange=True)
     defaults = {"full_html": False, "include_plotlyjs": False, "config": CHART_CONFIG}
     return figure.to_html(**defaults | options)
+
+
+def _table(label: str, header: Iterable[str], rows: Iterable[Iterable[str]]) -> str:
+    """Collapsed table of the values of a chart. It scrolls in its own box, also by keyboard."""
+    head = "".join(f"<th scope='col'>{html.escape(name)}</th>" for name in header)
+    body = "".join(
+        f"<tr><th scope='row'>{html.escape(first)}</th>"
+        + "".join(f"<td>{html.escape(cell)}</td>" for cell in cells)
+        + "</tr>"
+        for first, *cells in rows
+    )
+    label = html.escape(label, quote=True)
+    return (
+        f"<details><summary>Table: {label}</summary>"
+        f"<div class='table' tabindex='0' role='region' aria-label='{label}'>"
+        f"<table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div></details>"
+    )
 
 
 def _join_names(names: list[str]) -> str:
@@ -265,7 +283,14 @@ def build_dashboard(warehouse: Path, geojson_path: Path) -> str:
         retrieved_on = con.execute(
             "select max(cast(retrieved_at as timestamptz))::date from raw.manifest"
         ).fetchone()[0]
-        latest = con.execute("select * from marts.mart_nuts2_latest").df()
+        latest = con.execute(
+            "select r.*, c.geo_label as country, "
+            "coalesce(f.flag_meaning, '') as note "
+            "from marts.mart_nuts2_latest as r "
+            "inner join marts.fct_indicator_values as f using (indicator_id, geo, time_period) "
+            "inner join marts.dim_geo as c on c.geo = r.country_code "
+            "order by r.geo"
+        ).df()
         series = con.execute(
             "select f.indicator_id, f.geo, coalesce(g.geo_label, f.geo) as geo_label, "
             "f.time_period, f.obs_value "
@@ -317,12 +342,14 @@ def build_dashboard(warehouse: Path, geojson_path: Path) -> str:
 
         trend = series[series["indicator_id"] == indicator_id].sort_values("time_period")
         labels = dict(zip(trend["geo"], trend["geo_label"], strict=True))
+        by_year = trend.pivot(index="time_period", columns="geo", values="obs_value")
+        shown = [geo for geo in SERIES_STYLES if geo in by_year]
         figure_trend = px.line(
             trend,
             x="time_period",
             y="obs_value",
             color="geo_label",
-            category_orders={"geo_label": [labels[geo] for geo in SERIES_STYLES if geo in labels]},
+            category_orders={"geo_label": [labels[geo] for geo in shown]},
             color_discrete_map={labels[geo]: SERIES_STYLES[geo][0] for geo in labels},
             symbol="geo_label",
             symbol_map={labels[geo]: SERIES_STYLES[geo][1] for geo in labels},
@@ -356,8 +383,30 @@ def build_dashboard(warehouse: Path, geojson_path: Path) -> str:
             f"{html.escape(note)}</p>"
             # The first chart loads plotly.js (version matched to the Python package).
             + _chart(figure_map, include_plotlyjs="cdn" if index == 0 else False)
+            + _table(
+                f"{label}, by region, {year}",
+                ("Region", "Code", "Country", "Value", "Note"),
+                (
+                    (
+                        row["geo_label"],
+                        row["geo"],
+                        row["country"],
+                        f"{row['obs_value']:,.1f}",
+                        row["note"],
+                    )
+                    for _, row in current.iterrows()
+                ),
+            )
             + "<h3>EU27 and selected Member States</h3>"
             + _chart(figure_trend)
+            + _table(
+                f"{label}, by year",
+                ("Year", *(labels[geo] for geo in shown)),
+                (
+                    (str(year), *("" if pd.isna(v) else f"{v:,.1f}" for v in values))
+                    for year, *values in by_year[shown].itertuples()
+                ),
+            )
             + "</section>"
         )
     sections.append(bridge_section(bridge))

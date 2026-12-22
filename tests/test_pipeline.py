@@ -5,6 +5,7 @@ checks: the Netherlands and Portugal carry NUTS 2021 codes next to NUTS 2024 one
 and Poland has a declared break in series after the 2021 census.
 """
 
+import html
 import json
 import re
 import xml.etree.ElementTree as ET
@@ -167,6 +168,40 @@ def test_no_chart_has_a_toolbar(run):
     # It covered the legends and the top of the maps' colour bar, and its icons were too pale.
     charts = plotly_charts((run.site / "index.html").read_text(encoding="utf-8"))
     assert [config.get("displayModeBar") for _, _, config in charts] == [False] * 8
+
+
+def tables(page: str) -> dict[str, dict[str, list[str]]]:
+    """Rows of every table by its label, each as row header -> cells."""
+    return {
+        html.unescape(label): {
+            cells[0]: cells[1:]
+            for row in re.findall(r"<tr>(.*?)</tr>", table)
+            if (cells := [html.unescape(c) for c in re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", row)])
+        }
+        for label, table in re.findall(
+            r"<div class='table'[^>]* aria-label='([^']*)'>(<table>.*?</table>)", page, re.S
+        )
+    }
+
+
+def test_the_values_of_every_mapped_region_are_in_a_table(run):
+    page = (run.site / "index.html").read_text(encoding="utf-8")
+    regions = tables(page)["GDP per inhabitant, EU27 = 100, by region, 2024"]
+    assert regions["Region"] == ["Code", "Country", "Value", "Note"]
+    assert regions["Lombardia"] == ["ITC4", "Italy", "132.0", ""]
+    assert regions["Warszawski stołeczny"] == ["PL91", "Poland", "157.0", "provisional"]
+    density = tables(page)["Population density, by region, 2024"]
+    assert density["Lombardia"][2] == "434.9"
+    unemployment = tables(page)["Unemployment rate, 15-74 years, by region, 2025"]
+    assert unemployment["Lombardia"][2] == "3.0"
+
+
+def test_the_values_of_the_time_series_are_in_a_table(run):
+    page = (run.site / "index.html").read_text(encoding="utf-8")
+    density = tables(page)["Population density, by year"]
+    assert density["Year"] == ["European Union - 27 countries (from 2020)", "Italy", "Poland"]
+    assert density["2015"][:2] == ["108.1", "205.8"]
+    assert density["2024"][:2] == ["109.7", "198.0"]
 
 
 def test_dashboard_carries_its_own_icon(run):
