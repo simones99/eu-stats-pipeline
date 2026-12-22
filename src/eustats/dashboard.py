@@ -539,12 +539,14 @@ PAGE_TEMPLATE = """<!doctype html>
 </style>
 </head>
 <body>
+<main>
 <h1>EU regional statistics</h1>
 <p class="meta">Built by eu-stats-pipeline from Eurostat data. See the
 <a href="{repository}/blob/main/docs/quality-report.md">data quality report</a> and the
 <a href="{repository}/blob/main/docs/methodology.md">methodology note</a> for validation
 results and caveats.</p>
 {sections}
+</main>
 <footer>
 <p>Data retrieved on {retrieved_on} from the Eurostat SDMX API. Data: © European Union
 (Eurostat), reused under the

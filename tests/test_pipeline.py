@@ -293,6 +293,17 @@ def test_bars_stand_out_from_the_plot_background(run):
     assert min(contrast(colour, background) for colour in bars) >= 3, bars
 
 
+def test_the_content_is_in_the_main_landmark_and_the_footer_is_not(run):
+    page = (run.site / "index.html").read_text(encoding="utf-8")
+    assert page.count("<main>") == page.count("</main>") == 1
+    before, rest = page.split("<body>")[1].split("<main>")
+    main, after = rest.split("</main>")
+    assert before.strip() == ""
+    assert "<h1>" in main
+    assert main.count("<section>") == 4
+    assert after.strip().startswith("<footer>")
+
+
 def test_dashboard_carries_its_own_icon(run):
     # Without one, browsers ask for /favicon.ico at the root of the domain, which is a 404.
     head = (run.site / "index.html").read_text(encoding="utf-8").split("</head>")[0]
