@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from urllib.parse import quote
 
 from markdown_it import MarkdownIt
 
-from eustats.dashboard import ICON
+from eustats.dashboard import ICON, REPOSITORY_URL
 
 
 def build_report_page(report: str) -> str:
     """HTML page of the report written in Markdown, so that the two cannot differ."""
+    # The report links to the other documents in docs/ by file name; the site has no copy of them.
+    report = re.sub(r"\]\(([\w-]+\.md)\)", rf"]({REPOSITORY_URL}/blob/main/docs/\1)", report)
     markdown = MarkdownIt("commonmark", {"html": False}).enable("table")
     return PAGE_TEMPLATE.format(icon=quote(ICON), report=markdown.render(report))
 
@@ -32,6 +35,7 @@ PAGE_TEMPLATE = """<!doctype html>
 </style>
 </head>
 <body>
+<nav><a href="index.html">Dashboard</a></nav>
 <main>
 {report}
 </main>

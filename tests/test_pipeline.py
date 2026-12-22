@@ -371,6 +371,18 @@ def test_the_quality_report_is_published_next_to_the_dashboard(run):
     assert [value for value in checksums if f"<td>{value}</td>" not in report] == []
 
 
+def test_the_links_of_the_published_report_work_outside_the_repository(run):
+    # The report in docs/ links to its neighbours by file name; they are not on the site.
+    report = (run.site / "quality-report.html").read_text(encoding="utf-8")
+    links = dict(re.findall(r'<a href="([^"]+)">([^<]+)</a>', report))
+    documents = "https://github.com/simones99/eu-stats-pipeline/blob/main/docs/"
+    assert links[documents + "methodology.md"] == "methodology note"
+    assert links[documents + "data-dictionary.md"] == "data dictionary"
+    assert links["index.html"] == "Dashboard"
+    local = [link for link in links if not link.startswith("https://")]
+    assert [link for link in local if not (run.site / link).exists()] == []
+
+
 def test_dashboard_carries_its_own_icon(run):
     # Without one, browsers ask for /favicon.ico at the root of the domain, which is a 404.
     head = (run.site / "index.html").read_text(encoding="utf-8").split("</head>")[0]
