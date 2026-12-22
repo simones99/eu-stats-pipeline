@@ -119,7 +119,9 @@ models:
       - name: accounts_total
         description: AEMIS_RES. Emissions by resident units, in the country and abroad.
       - name: residents_abroad
-        description: AEMIS_RES_ABR. Emissions by resident units abroad, deducted in the bridge.
+        description: >
+          AEMIS_RES_ABR. Emissions by resident units abroad and on international voyages, deducted
+          in the bridge.
       - name: residents_abroad_fishing
         description: AEMIS_RES_ABR_FWTR. Part of residents_abroad, fishing vessels.
       - name: residents_abroad_land

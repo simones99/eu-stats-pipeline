@@ -14,17 +14,20 @@ Five annual regional indicators for the EU27 aggregate, the 27 Member States and
 
 The list lives in `config/datasets.yml`. Adding an indicator means adding an entry there and its name to the `indicators` variable in `dbt/dbt_project.yml`.
 
+The pipeline also carries one national table, listed under `national_tables` in the same file: the [bridge from air emissions accounts to emission inventories](#bridge-from-air-emissions-accounts-to-inventories) (`env_ac_aibrid_r2`, series `A.GHG..THS_T.`), for every country Eurostat publishes, from 1995.
+
 The index (EU27 = 100) and the density are the series Eurostat publishes, not values recomputed here. The dashboard shows them instead of GDP in PPS and absolute population, because both compare regions of different size and price level directly. The two absolute series stay in the pipeline: they appear in the quality report, and the population feeds the regional-to-national coherence check.
 
 ## Processing steps
 
-1. **Ingestion.** Data come from the Eurostat SDMX 2.1 REST API in SDMX-CSV format. The GEO and OBS_FLAG codelists come as SDMX-ML. NUTS 2024 level-2 boundaries come from GISCO. Each file is recorded in `data/raw/manifest.json` with its URL, retrieval time, SHA-256 checksum and row count.
+1. **Ingestion.** Data come from the Eurostat SDMX 2.1 REST API in SDMX-CSV format. The GEO and OBS_FLAG codelists come as SDMX-ML. NUTS 2024 level-2 boundaries come from GISCO. Each file is recorded in `data/raw/manifest.json` with its URL, retrieval time, SHA-256 checksum and row count. A download that times out, loses the connection or gets a 429 or 5xx answer is tried up to four times, with pauses of 2, 4 and 8 seconds. Other errors stop the run at once.
 2. **Raw layer.** Files are loaded into DuckDB unchanged, every column as text (`raw` schema).
 3. **Staging.** dbt views type the columns, parse Eurostat's last-update timestamp and split combined status flags (for example `bep`) into separate booleans: break, estimated, provisional and low reliability.
 4. **Marts.**
    - `dim_geo` classifies each code by level. It marks units that are not territorial regions: extra-regio codes ending in `Z`/`ZZ`, and "not regionalised" codes ending in `X`/`XX`, which Eurostat publishes with value 0. It also records whether a code exists in NUTS 2024.
    - `fct_indicator_values` keeps the EU27 scope and drops non-regional units and NUTS 3 regions.
    - `mart_nuts2_latest` keeps the latest value per NUTS 2024 region, for mapping.
+   - `mart_emissions_bridge` puts the emissions bridge on one row per country and year. It is separate from the fact table because its grain is different (twelve items per country and year) and so is its scope (countries outside the EU27, no regions).
 5. **Validation.** dbt tests run on every build. Errors stop the pipeline. Warnings go into the quality report for manual review.
 6. **Outputs.**
    - `docs/quality-report.md`, structured by the ESS quality dimensions.
@@ -41,6 +44,47 @@ The index (EU27 = 100) and the density are the series Eurostat publishes, not va
 | Sum of NUTS 2024 level-2 populations equals the national total (±0.5 %) | Coherence | error |
 | Year-on-year change above review threshold (population ±5 %, GDP per inhabitant ±25 %, unemployment ±5 pp) | Plausibility | warning |
 | NUTS 2 codes with recent data but no NUTS 2024 geometry | Comparability | warning |
+| Emissions bridge: accounts and bridge items give the inventory total (±0.001 thousand tonnes) | Coherence | error |
+| Emissions bridge: transport modes add up to their parent item (±0.001 thousand tonnes) | Coherence | error |
+| Emissions bridge: every item published for the EU27 and each Member State since 2008 | Completeness | warning |
+| Emissions bridge: adjustments change by more than 2 percentage points of the inventory total in one year | Plausibility | warning |
+
+## Bridge from air emissions accounts to inventories
+
+Eurostat publishes two national totals of greenhouse gas emissions. [Air emissions accounts](https://ec.europa.eu/eurostat/cache/metadata/en/env_ac_ainah_r2_sims.htm) follow the residence principle of the national accounts: they count what resident businesses and households emit, wherever they emit it. Emission inventories, reported under the UN climate convention (UNFCCC), largely follow the territory principle. The table `env_ac_aibrid_r2` explains the difference with this identity:
+
+```
+  AEMIS_RES        accounts total
+- AEMIS_RES_ABR    residents abroad          (fishing vessels, land, water and air transport)
++ AEMIS_TER_NRES   non-residents on the territory           (land, water and air transport)
++ ADJ_SD           other adjustments and statistical differences
+= AEMIS_TER        inventory total
+```
+
+Values are in thousand tonnes of CO2 equivalent. The gap shown on the dashboard is `AEMIS_RES - AEMIS_TER`, as a percentage of `AEMIS_TER`.
+
+### Rules, tolerances and severities
+
+Eurostat publishes the [validation rules](https://ec.europa.eu/eurostat/documents/1798247/6191529/AEA+validation+rules.pdf/2036ff91-ee62-ef41-675a-2fb99f8ecd49?t=1619775293810) it applies to the questionnaires countries send (2023 data collection). They were the starting point for the severities here; the thresholds are choices made for this project.
+
+- **Identity: error, ±0.001 thousand tonnes.** An accounting identity has no plausible exception, and Eurostat also treats a violation as an error (rule 4.17). Values are published with five decimals, so rounding five of them explains a difference of at most 0.000025. One tonne leaves a margin above that, and is less than a millionth of the smallest inventory total in the table. The rule applies where all five items are published.
+- **Additivity: error, ±0.001 thousand tonnes.** Same reasoning (Eurostat rules 4.18 and 4.19). It applies where the parent and all its parts are published: Serbia, for example, reports no transport modes.
+- **Completeness: warning.** All twelve items are expected for the EU27 and the 27 Member States from 2008, the first year the Eurostat metadata describes as complete. A missing value is a gap at the source, not an error of the pipeline, and it must not block the monthly update. Eurostat's rule 2 also gives a warning for missing bridge items. Other countries are left out of the check.
+- **Jumps in the adjustments: warning, 2 percentage points.** `ADJ_SD` is the residual of the bridge, so a sudden change can reveal a revision applied to one side only. It often crosses zero, so its own growth rate means little: the rule follows its share of the inventory total instead, between consecutive years. On the data of December 2026 the median change is 0.04 points and the threshold leaves 20 of 679 changes to review. Eurostat's plausibility rule for bridge items (rule 14) covers the transport modes, not this item.
+
+### The same rules in VTL
+
+The identity, the additivity and the jumps are also written in VTL, the validation language of SDMX: [`vtl/emissions_bridge.vtl`](../vtl/emissions_bridge.vtl). `eustats vtl` runs them on the staging table of the last build and compares the flagged cells, and the size of each deviation, with the results of the dbt tests. It exits with an error if they differ. Both versions read their thresholds from `dbt/dbt_project.yml`. The completeness rule exists in SQL only.
+
+The script runs on [vtlengine](https://pypi.org/project/vtlengine/), which is licensed under **AGPL-3.0**, while this repository is MIT. For this reason it is an optional extra (`pip install -e '.[vtl]'`), it is not in `requirements.txt`, and no other step of the pipeline imports it. Anyone who redistributes the pipeline together with vtlengine, or offers it as a network service, should check the AGPL terms.
+
+### What the metadata says, and what it does not
+
+- **Other adjustments (`ADJ_SD`).** Eurostat's [Manual for air emissions accounts](https://ec.europa.eu/eurostat/documents/3859598/7077248/KS-GQ-15-009-EN-N.pdf) (2015 edition, table 8) describes the item as "additional differences", for example emission factors that differ from those of the inventory, or "certain allocation issues"; its annex 3 says "any other differences". It is therefore a mixed item: known methodological differences and unexplained residuals cannot be told apart. The metadata does not break it down by country. A search of the national metadata pages of Czechia, Germany, Croatia, Iceland and Slovenia, where the item is largest, found no explanation of its size.
+- **International bunkers.** Fuel sold for international shipping and aviation is a memo item in the inventories, outside the national total (manual, paragraph 79 and table 1; [Statistics Explained](https://ec.europa.eu/eurostat/statistics-explained/index.php/Greenhouse_gas_emission_accounts)). The accounts include the part burnt by resident operators. In the bridge that part is deducted under "residents abroad", even when the fuel was bought at home (manual, paragraphs 399 and 424). The label of the item, "use of fuel purchased abroad", is narrower than this; the metadata does not comment on the difference. International bunkers of non-residents are in neither total.
+- **LULUCF.** Land use, land use change and forestry is outside both totals (manual, paragraph 269; the metadata also excludes it from the accounts). The table publishes LULUCF and an inventory total including it as separate memo items. They are kept in staging and left out of the mart. In the data, `AEMIS_TER` plus `LULUCF` gives the total with LULUCF to within 0.5 thousand tonnes, except for Germany, Switzerland, Iceland, Türkiye and the EU27 (by up to 4,275 in Türkiye, 2018). The metadata does not explain those differences.
+- **Net reporting.** Countries that can only estimate the balance between the two residence items are told to report it under "residents abroad", with zero for non-residents (manual, paragraph 231). A zero there, as for Denmark in 2024, may mean this and not that non-residents emit nothing.
+- **The latest year.** Eurostat estimates one year beyond what countries must report. In the data of December 2026, 26 of the 29 bridges for 2025 carry an estimated or imputed flag. For 20 countries the two residence items of 2025 repeat those of 2024 exactly, so the whole change ends up in `ADJ_SD`. The metadata does not describe this. The dashboard therefore shows the latest year with a reported EU27 bridge, and jumps flagged for 2025 should be read with caution.
 
 ## Findings worth knowing
 
@@ -49,15 +93,20 @@ The index (EU27 = 100) and the density are the series Eurostat publishes, not va
 - **NUTS 3 rows.** The density dataset (`demo_r_d3dens`) also delivers NUTS 3 regions, and the SDMX key cannot select a NUTS level. `dim_geo` classifies them as `nuts3` and the fact table leaves them out, so the scope stays the same for every indicator.
 - **Series breaks.** Poland's regional population shows changes of about 5 % between 2020 and 2021, flagged `b` by Eurostat. This is consistent with the 2021 census revision. These rows appear in the plausibility review with their flag, so an expected break can be told apart from a possible error.
 
+- **Two totals for the same country.** In 2024 the greenhouse gas accounts exceed the inventory total by 214 % in Malta and 135 % in Denmark. Eurostat attributes the Danish gap in CO2 emissions to [a very large shipping company](https://ec.europa.eu/eurostat/statistics-explained/index.php/Greenhouse_gas_emission_accounts). In Czechia, Slovenia and Austria the accounts are below the inventories. For the EU27 the gap is 8.9 %.
+- **Large adjustments in a few countries.** `ADJ_SD` reached 14.8 % of the inventory total in Iceland (2023), 10.2 % in Slovenia and 9.8 % in Croatia. In Iceland it fell to 0.7 % the year after, the largest jump in the table.
+
 ## Limitations
 
 - The density map uses a logarithmic colour scale, because a few city regions are more than a hundred times denser than the least populated ones.
 - The year-on-year review covers population, GDP per inhabitant in PPS and unemployment. The index and the density have no thresholds of their own.
 - Outermost regions are in the data but outside the map frame.
 - The thresholds of the plausibility review are judgement calls, not official Eurostat validation rules.
+- The emissions bridge covers total greenhouse gases only: no other pollutants and no breakdown by economic activity.
+- The bridge rules test the published figures against each other. They cannot tell whether an item is correct, only whether the items fit together.
 
 ## Sources and reuse
 
 - Eurostat data: © European Union, reused under the [Eurostat copyright notice](https://ec.europa.eu/eurostat/about-us/policies/copyright) (Commission Decision 2011/833/EU).
 - NUTS boundaries: © EuroGeographics for the administrative boundaries, distributed by [GISCO](https://ec.europa.eu/eurostat/web/gisco).
-- The sample files in `tests/fixtures/` are an unmodified subset of the same public data (Italy, the Netherlands, Portugal and Poland).
+- The sample files in `tests/fixtures/` are an unmodified subset of the same public data (Italy, the Netherlands, Portugal and Poland; for the emissions bridge every country from 2008, with the LULUCF memo items for Italy only).
