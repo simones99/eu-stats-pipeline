@@ -12,6 +12,7 @@ import xml.etree.ElementTree as ET
 from urllib.parse import unquote
 
 import duckdb
+import pytest
 
 from eustats.dashboard import bridge_section
 
@@ -340,6 +341,22 @@ def test_the_unit_of_the_bridge_chart_is_on_two_lines(run):
     charts = plotly_charts((run.site / "index.html").read_text(encoding="utf-8"))
     title = charts[-1][1]["xaxis"]["title"]["text"]
     assert title == "Thousand tonnes<br>of CO2 equivalent"
+
+
+def test_the_values_of_the_bridge_are_written_right_of_their_bars(run):
+    # Left of a long bar there is no room: on a phone of 320 pixels the value of "Residents
+    # abroad" covered its label for Denmark and Malta. The right margin is always free.
+    charts = plotly_charts((run.site / "index.html").read_text(encoding="utf-8"))
+    bars, labels = charts[-1][0]
+    assert bars["textposition"] == "none"
+    assert (labels["mode"], labels["textposition"]) == ("text", "middle right")
+    assert labels["text"] == ["3,285,738", "-307,966", "+85,288", "-46,011", "3,017,049"]
+    # A space keeps the minus sign off the bar, where it could not be seen.
+    assert labels["texttemplate"] == "\N{NO-BREAK SPACE}%{text}"
+    # Right end of each bar for the EU27, worked out by hand: 3,285,738 - 307,966 = 2,977,772;
+    # + 85,288 = 3,063,060; - 46,011 = 3,017,049.
+    right_ends = [3_285_738, 3_285_738, 3_063_060, 3_063_060, 3_017_049]
+    assert labels["x"] == pytest.approx(right_ends, abs=2)
 
 
 def test_dashboard_carries_its_own_icon(run):
