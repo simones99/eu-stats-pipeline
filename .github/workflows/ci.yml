@@ -22,3 +22,11 @@ jobs:
           ruff format --check src tests
       - name: Test (includes an offline end-to-end run with dbt checks)
         run: pytest -q
+      # vtlengine (AGPL-3.0) is optional: the tests above prove the pipeline works without it.
+      - name: Install the optional VTL extra
+        run: pip install -e ".[vtl]"
+      - name: Test the VTL rules against the SQL ones
+        run: |
+          eustats run --offline --out "$RUNNER_TEMP/eustats"
+          eustats vtl --out "$RUNNER_TEMP/eustats"
+          pytest -q tests/test_vtl.py

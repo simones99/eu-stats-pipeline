@@ -1,0 +1,43 @@
+/* Validation rules for the bridge from air emissions accounts to emission inventories
+   (Eurostat env_ac_aibrid_r2), written in VTL 2.1.
+
+   Input dataset  EMISSIONS_BRIDGE  identifiers GEO, TIME_PERIOD, INDIC_ENV; measure OBS_VALUE
+   Input scalars  tolerance         thousand tonnes
+                  jump_pp           percentage points of the inventory total
+
+   The scalars come from dbt/dbt_project.yml, so VTL and SQL always use the same thresholds.
+   The SQL counterparts are in dbt/tests. */
+
+define hierarchical ruleset bridge_identity (variable rule INDIC_ENV) is
+    identity: AEMIS_TER = AEMIS_RES - AEMIS_RES_ABR + AEMIS_TER_NRES + ADJ_SD
+        errorcode "Accounts and bridge items do not lead to the inventory total"
+        errorlevel "error"
+end hierarchical ruleset;
+
+define hierarchical ruleset bridge_sub_items (variable rule INDIC_ENV) is
+    residents_abroad: AEMIS_RES_ABR = AEMIS_RES_ABR_FWTR + AEMIS_RES_ABR_LTR
+                                    + AEMIS_RES_ABR_WTR + AEMIS_RES_ABR_ATR
+        errorcode "Transport modes do not add up to residents abroad"
+        errorlevel "error";
+    non_residents: AEMIS_TER_NRES = AEMIS_TER_NRES_LTR + AEMIS_TER_NRES_WTR + AEMIS_TER_NRES_ATR
+        errorcode "Transport modes do not add up to non-residents on the territory"
+        errorlevel "error"
+end hierarchical ruleset;
+
+/* non_null: a rule is evaluated only where every item it needs has a value.
+   imbalance: left side minus right side of the rule. */
+identity_check := check_hierarchy(
+    EMISSIONS_BRIDGE, bridge_identity rule INDIC_ENV non_null all);
+identity <- identity_check [filter abs('imbalance') > tolerance];
+
+sub_items_check := check_hierarchy(
+    EMISSIONS_BRIDGE, bridge_sub_items rule INDIC_ENV non_null all);
+sub_items <- sub_items_check [filter abs('imbalance') > tolerance];
+
+/* Adjustments as a share of the inventory total, against the same share one year earlier.
+   timeshift moves each value to the following year, so only consecutive years are compared. */
+adjustments := EMISSIONS_BRIDGE [sub INDIC_ENV = "ADJ_SD"];
+inventory := EMISSIONS_BRIDGE [sub INDIC_ENV = "AEMIS_TER"];
+adjustments_pct := 100 * adjustments / inventory;
+change_pp := adjustments_pct - timeshift(adjustments_pct, 1);
+adjustment_jumps <- change_pp [filter abs(OBS_VALUE) > jump_pp];

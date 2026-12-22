@@ -44,6 +44,48 @@ models:
       - name: source_last_update
         description: Last update of the dataset at Eurostat, from the SDMX-CSV "LAST UPDATE" column.
 
+  - name: stg_eurostat__emissions_bridge
+    description: >
+      Typed rows of the bridge from air emissions accounts to emission inventories
+      (env_ac_aibrid_r2): greenhouse gases in thousand tonnes of CO2 equivalent, one row per
+      geo, bridge item and year.
+    data_tests:
+      - unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [geo, bridge_item, time_period]
+    columns:
+      - name: dataflow
+        description: Eurostat dataflow the row comes from.
+      - name: geo
+        description: Eurostat GEO code (country or EU27 aggregate).
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_eurostat__geo')
+                field: geo
+      - name: bridge_item
+        description: Eurostat INDIC_ENV code of the bridge item (e.g. AEMIS_RES, ADJ_SD).
+        data_tests: [not_null]
+      - name: time_period
+        description: Reference year.
+        data_tests: [not_null]
+      - name: obs_value
+        description: Thousand tonnes of CO2 equivalent; null when Eurostat publishes no value.
+      - name: obs_flag
+        description: Eurostat observation status flag.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_eurostat__obs_flags')
+                field: obs_flag
+      - name: has_break
+        description: True when the flag contains "b" (break in time series).
+      - name: is_estimated
+        description: True when the flag contains "e" (estimated) or "i" (imputed by Eurostat).
+      - name: source_last_update
+        description: Last update of the dataset at Eurostat, from the SDMX-CSV "LAST UPDATE" column.
+
   - name: stg_eurostat__geo
     description: Eurostat GEO codelist with English labels.
     columns:

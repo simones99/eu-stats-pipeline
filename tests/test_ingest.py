@@ -44,6 +44,7 @@ def test_offline_ingest_writes_manifest_with_checksums(tmp_path):
         "population.csv",
         "population_density.csv",
         "unemployment_rate.csv",
+        "emissions_bridge.csv",
         "geo_codelist.csv",
         "obs_flag_codelist.csv",
         "nuts2_2024.geojson",

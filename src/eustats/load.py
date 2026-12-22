@@ -21,11 +21,11 @@ def load(raw_dir: Path, config_path: Path, warehouse: Path) -> None:
     with duckdb.connect(str(warehouse)) as con:
         con.execute("create schema if not exists raw")
 
-        for dataset in config.datasets:
+        for table in (*config.datasets, *config.national_tables):
             con.execute(
-                f"create or replace table raw.{dataset.id} as "
+                f"create or replace table raw.{table.id} as "
                 "select * from read_csv(?, header = true, all_varchar = true)",
-                [str(raw_dir / f"{dataset.id}.csv")],
+                [str(raw_dir / f"{table.id}.csv")],
             )
 
         for codelist in ("geo_codelist", "obs_flag_codelist"):

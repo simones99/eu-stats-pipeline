@@ -14,6 +14,7 @@ from eustats.dictionary import write_dictionary
 from eustats.ingest import ingest
 from eustats.load import load
 from eustats.quality import write_report
+from eustats.vtl import VtlEngineMissing, compare_with_sql
 
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG = ROOT / "config" / "datasets.yml"
@@ -76,9 +77,26 @@ def report(paths: Paths) -> None:
     )
 
 
+def check_vtl(paths: Paths) -> int:
+    """Compare the VTL rules with the SQL ones on the last build; 1 when they disagree."""
+    try:
+        comparisons = compare_with_sql(paths.warehouse)
+    except VtlEngineMissing as error:
+        print(error, file=sys.stderr)
+        return 1
+    for comparison in comparisons:
+        print(comparison)
+    return 0 if all(comparison.agrees for comparison in comparisons) else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="eustats", description=__doc__)
-    parser.add_argument("step", choices=["ingest", "load", "build", "report", "run"])
+    parser.add_argument(
+        "step",
+        choices=["ingest", "load", "build", "report", "run", "vtl"],
+        help="one step, or `run` for ingest to report; `vtl` checks the last build against "
+        "the rules written in VTL and needs the optional vtl extra",
+    )
     parser.add_argument(
         "--offline",
         action="store_true",
@@ -104,6 +122,8 @@ def main(argv: list[str] | None = None) -> int:
             return 1
     if args.step in ("report", "run"):
         report(paths)
+    if args.step == "vtl":
+        return check_vtl(paths)
     return 0
 
 

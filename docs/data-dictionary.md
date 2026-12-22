@@ -37,6 +37,36 @@ Analysis-ready observations for the EU27 aggregate, the 27 Member States and the
 | `is_low_reliability` | BOOLEAN | Low reliability value. |
 | `source_last_update` | TIMESTAMP | Last update of the source dataset at Eurostat. |
 
+## `marts.mart_emissions_bridge`
+
+Bridge from air emissions accounts (residence principle) to emission inventories (territory principle): greenhouse gases in thousand tonnes of CO2 equivalent, one row per country (or EU27 aggregate) and year. Kept apart from fct_indicator_values, whose grain is one value per indicator, geo and year and whose scope is the EU27 and its regions. Published identity: accounts_total - residents_abroad + non_residents_on_territory + other_adjustments = inventory_total. Items without a published value are null.
+
+| Column | Type | Description |
+|---|---|---|
+| `geo` | VARCHAR | Eurostat GEO code. |
+| `geo_label` | VARCHAR | English label from the Eurostat GEO codelist. |
+| `is_eu27` | BOOLEAN | True for the 27 Member States (false for the EU27 aggregate and other countries). |
+| `time_period` | INTEGER | Reference year. |
+| `accounts_total` | DOUBLE | AEMIS_RES. Emissions by resident units, in the country and abroad. |
+| `residents_abroad` | DOUBLE | AEMIS_RES_ABR. Emissions by resident units abroad and on international voyages, deducted in the bridge. |
+| `residents_abroad_fishing` | DOUBLE | AEMIS_RES_ABR_FWTR. Part of residents_abroad, fishing vessels. |
+| `residents_abroad_land` | DOUBLE | AEMIS_RES_ABR_LTR. Part of residents_abroad, land transport. |
+| `residents_abroad_water` | DOUBLE | AEMIS_RES_ABR_WTR. Part of residents_abroad, water transport. |
+| `residents_abroad_air` | DOUBLE | AEMIS_RES_ABR_ATR. Part of residents_abroad, air transport. |
+| `non_residents_on_territory` | DOUBLE | AEMIS_TER_NRES. Emissions by non-resident units on the territory, added in the bridge only as far as the inventory total includes them. |
+| `non_residents_land` | DOUBLE | AEMIS_TER_NRES_LTR. Part of non_residents_on_territory, land transport. |
+| `non_residents_water` | DOUBLE | AEMIS_TER_NRES_WTR. Part of non_residents_on_territory, water transport. |
+| `non_residents_air` | DOUBLE | AEMIS_TER_NRES_ATR. Part of non_residents_on_territory, air transport. |
+| `other_adjustments` | DOUBLE | ADJ_SD. Other adjustments and statistical differences, signed. |
+| `inventory_total` | DOUBLE | AEMIS_TER. Total reported to the UNFCCC, without LULUCF and international bunkers. |
+| `is_complete` | BOOLEAN | True when all five items of the identity are published. |
+| `has_estimated_items` | BOOLEAN | True when any of the five items is flagged estimated ("e") or imputed ("i"). |
+| `has_break` | BOOLEAN | True when any of the five items is flagged as a break in series ("b"). |
+| `gap` | DOUBLE | accounts_total minus inventory_total. |
+| `gap_pct_of_inventory` | DOUBLE | The gap as a percentage of inventory_total. |
+| `adjustments_pct_of_inventory` | DOUBLE | other_adjustments as a percentage of inventory_total. |
+| `source_last_update` | TIMESTAMP | Last update of the source dataset at Eurostat. |
+
 ## `marts.mart_nuts2_latest`
 
 Latest non-missing value of each indicator for each NUTS 2024 level-2 region.
@@ -61,6 +91,22 @@ Indicator metadata, plausibility ranges and dashboard settings.
 | `on_dashboard` | BOOLEAN | False for indicators kept in the pipeline but not shown on the dashboard. |
 | `map_midpoint` | DOUBLE | Value the diverging map colour scale is centred on; null for a sequential scale. |
 | `map_log_scale` | BOOLEAN | True when the map is coloured by the logarithm of the value. |
+
+## `staging.stg_eurostat__emissions_bridge`
+
+Typed rows of the bridge from air emissions accounts to emission inventories (env_ac_aibrid_r2): greenhouse gases in thousand tonnes of CO2 equivalent, one row per geo, bridge item and year.
+
+| Column | Type | Description |
+|---|---|---|
+| `dataflow` | VARCHAR | Eurostat dataflow the row comes from. |
+| `geo` | VARCHAR | Eurostat GEO code (country or EU27 aggregate). |
+| `bridge_item` | VARCHAR | Eurostat INDIC_ENV code of the bridge item (e.g. AEMIS_RES, ADJ_SD). |
+| `time_period` | INTEGER | Reference year. |
+| `obs_value` | DOUBLE | Thousand tonnes of CO2 equivalent; null when Eurostat publishes no value. |
+| `obs_flag` | VARCHAR | Eurostat observation status flag. |
+| `has_break` | BOOLEAN | True when the flag contains "b" (break in time series). |
+| `is_estimated` | BOOLEAN | True when the flag contains "e" (estimated) or "i" (imputed by Eurostat). |
+| `source_last_update` | TIMESTAMP | Last update of the dataset at Eurostat, from the SDMX-CSV "LAST UPDATE" column. |
 
 ## `staging.stg_eurostat__geo`
 

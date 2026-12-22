@@ -8,16 +8,6 @@ and Poland has a declared break in series after the 2021 census.
 import re
 
 import duckdb
-import pytest
-
-from eustats.cli import Paths, main
-
-
-@pytest.fixture(scope="module")
-def run(tmp_path_factory):
-    out = tmp_path_factory.mktemp("run")
-    assert main(["run", "--offline", "--out", str(out)]) == 0
-    return Paths(out)
 
 
 def test_all_outputs_are_written(run):
@@ -83,12 +73,13 @@ def test_nuts3_units_are_classified_and_left_out_of_the_fact_table(run):
     assert in_fact == 0
 
 
-def test_dashboard_has_one_section_per_dashboard_indicator(run):
+def test_dashboard_has_one_section_per_indicator_and_one_for_the_emissions_bridge(run):
     page = (run.site / "index.html").read_text()
     assert re.findall(r"<h2>(.*?)</h2>", page) == [
         "GDP per inhabitant, EU27 = 100",
         "Population density",
         "Unemployment rate, 15-74 years",
+        "Greenhouse gas emissions: from accounts to inventories",
     ]
 
 

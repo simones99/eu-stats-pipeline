@@ -11,13 +11,15 @@ import csv
 import hashlib
 import json
 import shutil
+import sys
+import time
 import xml.etree.ElementTree as ET
 from datetime import UTC, datetime
 from pathlib import Path
 
 import requests
 
-from eustats.config import Dataset, load_config
+from eustats.config import Dataset, NationalTable, load_config
 
 SDMX_BASE = "https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1"
 GISCO_NUTS2_URL = (
@@ -25,6 +27,8 @@ GISCO_NUTS2_URL = (
     "NUTS_RG_60M_2024_4326_LEVL_2.geojson"
 )
 TIMEOUT_SECONDS = 180
+# Pauses between attempts after a transient failure: four attempts in all.
+RETRY_WAITS_SECONDS = (2, 4, 8)
 
 SDMX_NS = {
     "s": "http://www.sdmx.org/resources/sdmxml/schemas/v2_1/structure",
@@ -33,7 +37,7 @@ SDMX_NS = {
 XML_LANG = "{http://www.w3.org/XML/1998/namespace}lang"
 
 
-def dataset_url(dataset: Dataset, start_period: int) -> str:
+def dataset_url(dataset: Dataset | NationalTable, start_period: int) -> str:
     return (
         f"{SDMX_BASE}/data/{dataset.code}/{dataset.key}?format=SDMX-CSV&startPeriod={start_period}"
     )
@@ -80,10 +84,33 @@ def write_codelist_csv(rows: list[tuple[str, str]], path: Path) -> None:
         writer.writerows(rows)
 
 
+def _is_transient(error: requests.RequestException) -> bool:
+    """True for failures worth retrying: no complete answer, rate limiting, server errors."""
+    if isinstance(error, requests.HTTPError):
+        status = error.response.status_code
+        return status == 429 or status >= 500
+    return isinstance(
+        error,
+        requests.Timeout | requests.ConnectionError | requests.exceptions.ChunkedEncodingError,
+    )
+
+
+def _get(url: str) -> requests.Response:
+    """GET, retrying transient failures a bounded number of times with growing pauses."""
+    for wait in (*RETRY_WAITS_SECONDS, None):
+        try:
+            response = requests.get(url, timeout=TIMEOUT_SECONDS)
+            response.raise_for_status()
+            return response
+        except requests.RequestException as error:
+            if wait is None or not _is_transient(error):
+                raise
+            print(f"{error}: retrying in {wait} s", file=sys.stderr)
+            time.sleep(wait)
+
+
 def _download(url: str, path: Path) -> None:
-    response = requests.get(url, timeout=TIMEOUT_SECONDS)
-    response.raise_for_status()
-    path.write_bytes(response.content)
+    path.write_bytes(_get(url).content)
 
 
 def _entry(
@@ -113,7 +140,7 @@ def ingest(raw_dir: Path, config_path: Path, offline_dir: Path | None = None) ->
 
     sources = [
         (f"{d.id}.csv", dataset_url(d, config.start_period), d.code) for d in config.datasets
-    ]
+    ] + [(f"{t.id}.csv", dataset_url(t, t.start_period), t.code) for t in config.national_tables]
     for filename, url, code in sources:
         target = raw_dir / filename
         if offline_dir:
@@ -128,9 +155,7 @@ def ingest(raw_dir: Path, config_path: Path, offline_dir: Path | None = None) ->
         if offline_dir:
             shutil.copyfile(offline_dir / filename, target)
         else:
-            response = requests.get(url, timeout=TIMEOUT_SECONDS)
-            response.raise_for_status()
-            write_codelist_csv(parse_codelist(response.text), target)
+            write_codelist_csv(parse_codelist(_get(url).text), target)
         entries.append(_entry(target, f"ESTAT:{codelist_id}", url, retrieved_at, offline_dir))
 
     nuts_target = raw_dir / "nuts2_2024.geojson"
