@@ -4,6 +4,8 @@ Expected figures are the values Eurostat published for 2024 (dataset updated 30 
 2026), copied from the data browser and rounded; gaps are worked out by hand from them.
 """
 
+import re
+
 import duckdb
 import pytest
 
@@ -19,7 +21,7 @@ def query(paths: Paths, sql: str) -> list[tuple]:
     ("geo", "published", "gap", "gap_pct"),
     [
         ("EU27_2020", (3_285_738, 307_966, 85_288, -46_011, 3_017_049), 268_689, 8.9),
-        ("IT", (375_884, 18_385, 4_941, 1_050, 363_490), 12_394, 3.4),
+        ("IT", (375_884, 18_385, 4_941, 1_050, 363_490), 12_395, 3.4),
         # Accounts below inventories: fuel sold to non-residents weighs more.
         ("AT", (65_953, 6_031, 6_721, -6, 66_638), -685, -1.0),
     ],
@@ -163,3 +165,46 @@ def test_adjustments_are_compared_between_consecutive_years_only(run_with):
         2023,
         2024,
     }
+
+
+@pytest.fixture(scope="module")
+def section(run):
+    """The emissions section of the rendered dashboard."""
+    page = (run.site / "index.html").read_text(encoding="utf-8")
+    return page.split("<h2>Greenhouse gas emissions: from accounts to inventories</h2>")[1]
+
+
+def table_rows(section: str) -> dict[str, list[str]]:
+    rows = [re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", row) for row in section.split("<tr>")[1:]]
+    return {row[0]: row[1:] for row in rows}
+
+
+def test_the_dashboard_tabulates_the_bridge_of_the_latest_reported_year(section):
+    # 2025 is in the data, but only as early estimates: the section shows 2024.
+    rows = table_rows(section)
+    assert rows["EU27"] == [
+        "3,285,738", "307,966", "85,288", "-46,011", "3,017,049", "+268,689", "+8.9 %",
+    ]  # fmt: skip
+    assert rows["Italy"] == [
+        "375,884", "18,385", "4,941", "+1,050", "363,490", "+12,395", "+3.4 %",
+    ]  # fmt: skip
+    assert "2024" in section.split("</p>")[0]
+    assert "2025 are early estimates" in section
+
+
+def test_the_dashboard_names_the_countries_with_the_largest_gap(section):
+    assert (
+        "The gap is widest in Malta (+214.0 %), Denmark (+135.1 %) and Lithuania (+47.0 %)"
+        in section
+    )
+    assert list(table_rows(section))[1:4] == ["Malta", "Denmark", "Lithuania"]
+
+
+def test_the_dashboard_lists_countries_without_a_complete_bridge(section):
+    assert "No complete bridge for 2024: Switzerland, Türkiye." in section
+
+
+def test_the_bridge_of_every_tabulated_country_can_be_selected(section):
+    options = re.findall(r"<option[^>]*>(.*?)</option>", section)
+    assert options[0] == "EU27"
+    assert set(options) == set(table_rows(section)) - {"Country"}

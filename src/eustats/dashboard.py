@@ -1,4 +1,4 @@
-"""Static HTML dashboard: one NUTS 2 map per indicator and national time series."""
+"""Static HTML dashboard: regional maps, national time series and the emissions bridge."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from pathlib import Path
 import duckdb
 import pandas as pd
 import plotly.express as px
+import plotly.graph_objects as go
 
 REPOSITORY_URL = "https://github.com/simones99/eu-stats-pipeline"
 DATABROWSER_URL = "https://ec.europa.eu/eurostat/databrowser/view/{code}/default/table"
@@ -18,6 +19,20 @@ DIVERGING_SCALE = "BrBG"
 
 # Member States shown in the time-series charts next to the EU27 aggregate.
 FOCUS_COUNTRIES = ("IT", "DE", "FR", "ES", "PL")
+
+EU_AGGREGATE = "EU27_2020"
+BRIDGE_DATASET = "env_ac_aibrid_r2"
+BRIDGE_CHART_ID = "emissions-bridge-chart"
+NO_TOOLBAR = {"displayModeBar": False, "responsive": True}  # it would cover the bar labels
+TOTAL_COLOUR, BRIDGE_ITEM_COLOUR = "#636efa", "#EF553B"
+# Steps of the bridge as (mart column, label, sign in the identity).
+BRIDGE_STEPS = (
+    ("accounts_total", "Accounts total", 1),
+    ("residents_abroad", "Residents abroad", -1),
+    ("non_residents_on_territory", "Non-residents on the territory", 1),
+    ("other_adjustments", "Other adjustments", 1),
+    ("inventory_total", "Inventory total", 1),
+)
 
 
 def map_colours(values: pd.Series, midpoint: float | None) -> tuple[str, tuple[float, float]]:
@@ -46,6 +61,164 @@ def log_ticks(low: float, high: float) -> list[float]:
     return ticks
 
 
+def _join_names(names: list[str]) -> str:
+    return f"{', '.join(names[:-1])} and {names[-1]}" if len(names) > 1 else "".join(names)
+
+
+def _bridge_values(row: pd.Series) -> dict[str, list]:
+    """Signed bar lengths and their labels for one country, in the order of BRIDGE_STEPS."""
+    values = [sign * float(row[column]) for column, _, sign in BRIDGE_STEPS]
+    is_total = [column.endswith("_total") for column, _, _ in BRIDGE_STEPS]
+    return {
+        "x": values,
+        "text": [
+            f"{value:,.0f}" if total else f"{value:+,.0f}"
+            for value, total in zip(values, is_total, strict=True)
+        ],
+    }
+
+
+def _gap_chart(bridge: pd.DataFrame) -> go.Figure:
+    figure = go.Figure(
+        go.Bar(
+            x=bridge["gap_pct_of_inventory"],
+            y=[f"<b>{name}</b>" if name == "EU27" else name for name in bridge["name"]],
+            orientation="h",
+            marker_color=TOTAL_COLOUR,
+            text=[f"{value:+.1f} %" for value in bridge["gap_pct_of_inventory"]],
+            textposition="outside",
+            cliponaxis=False,
+            customdata=bridge[["gap"]],
+            hovertemplate="%{y}: %{x:+.1f} % of the inventory total<br>"
+            "%{customdata[0]:+,.0f} thousand tonnes<extra></extra>",
+        )
+    )
+    # Room for the value labels outside the bars on both sides of zero, also on a phone.
+    low, high = min(bridge["gap_pct_of_inventory"].min(), 0), bridge["gap_pct_of_inventory"].max()
+    margin = 0.3 * (high - low)
+    figure.update_xaxes(
+        range=[low - margin, high + margin],
+        title="% of the inventory total",
+    )
+    figure.update_yaxes(autorange="reversed", ticksuffix=" ")
+    figure.update_layout(
+        margin={"l": 0, "r": 36, "t": 10, "b": 0}, height=60 + 22 * len(bridge), bargap=0.3
+    )
+    return figure
+
+
+def _bridge_chart(row: pd.Series) -> go.Figure:
+    figure = go.Figure(
+        go.Waterfall(
+            **_bridge_values(row),
+            y=[label.replace(" on the ", "<br>on the ") for _, label, _ in BRIDGE_STEPS],
+            measure=["absolute", "relative", "relative", "relative", "total"],
+            orientation="h",
+            textposition="outside",
+            cliponaxis=False,
+            width=0.5,
+            totals_marker_color=TOTAL_COLOUR,
+            increasing_marker_color=BRIDGE_ITEM_COLOUR,
+            decreasing_marker_color=BRIDGE_ITEM_COLOUR,
+            hovertemplate="%{y}: %{text} thousand tonnes<extra></extra>",
+        )
+    )
+    figure.update_xaxes(title="Thousand tonnes of CO2 equivalent", tickformat=",", nticks=5)
+    figure.update_yaxes(autorange="reversed", ticksuffix=" ")
+    figure.update_layout(margin={"l": 0, "r": 70, "t": 10, "b": 0}, height=320, showlegend=False)
+    return figure
+
+
+def _bridge_table(bridge: pd.DataFrame) -> str:
+    header = "".join(
+        f"<th>{label}</th>"
+        for label in ("Country", *(label for _, label, _ in BRIDGE_STEPS), "Gap", "Gap, %")
+    )
+    rows = []
+    for _, row in bridge.iterrows():
+        cells = [
+            f"{row[column]:+,.0f}" if column == "other_adjustments" else f"{row[column]:,.0f}"
+            for column, _, _ in BRIDGE_STEPS
+        ]
+        cells += [f"{row['gap']:+,.0f}", f"{row['gap_pct_of_inventory']:+.1f} %"]
+        body = "".join(f"<td>{cell}</td>" for cell in cells)
+        rows.append(f"<tr><th>{html.escape(row['name'])}</th>{body}</tr>")
+    return f"<table><thead><tr>{header}</tr></thead><tbody>{''.join(rows)}</tbody></table>"
+
+
+def bridge_section(bridge: pd.DataFrame) -> str:
+    """Section on the bridge from emissions accounts to inventories, from the mart's rows.
+
+    It shows the latest year the EU27 bridge is reported for: the year after that is
+    published too, but only as early estimates that mostly repeat the bridge items.
+    """
+    bridge = bridge.assign(
+        name=bridge["geo_label"].where(bridge["geo"] != EU_AGGREGATE, "EU27").fillna(bridge["geo"])
+    )
+    complete = bridge[bridge["is_complete"]]
+    aggregate = complete[complete["geo"] == EU_AGGREGATE]
+    year = int(aggregate.loc[~aggregate["has_estimated_items"], "time_period"].max())
+    current = complete[complete["time_period"] == year].sort_values(
+        "gap_pct_of_inventory", ascending=False
+    )
+    eu_row = current[current["geo"] == EU_AGGREGATE].iloc[0]
+    countries = current[current["geo"] != EU_AGGREGATE]
+
+    widest = [
+        f"{html.escape(row['name'])} ({row['gap_pct_of_inventory']:+.1f} %)"
+        for _, row in countries.head(3).iterrows()
+    ]
+    notes = []
+    missing = sorted(set(bridge["name"]) - set(current["name"]))
+    if missing:
+        notes.append(f"No complete bridge for {year}: {html.escape(', '.join(missing))}.")
+    if (estimated := int(complete["time_period"].max())) > year:
+        notes.append(f"Values for {estimated} are early estimates and are not shown.")
+
+    by_name = countries.sort_values("name")
+    choices = pd.concat([eu_row.to_frame().T, by_name])
+    options = "".join(
+        f"<option value='{row['geo']}'>{html.escape(row['name'])}</option>"
+        for _, row in choices.iterrows()
+    )
+    steps_by_geo = {row["geo"]: _bridge_values(row) for _, row in choices.iterrows()}
+    source_url = DATABROWSER_URL.format(code=BRIDGE_DATASET)
+    return (
+        "<section><h2>Greenhouse gas emissions: from accounts to inventories</h2>"
+        f"<p class='meta'>Thousand tonnes of CO2 equivalent, {year} · source: Eurostat "
+        f"<a href='{source_url}'><code>{BRIDGE_DATASET}</code></a>. {' '.join(notes)}</p>"
+        "<p>Air emissions accounts count what the residents of a country emit, at home and "
+        "abroad. Emission inventories count what is emitted from its territory, and leave "
+        "international shipping and aviation out of the national total. "
+        f"The gap is widest in {_join_names(widest)}; for the EU27 it is "
+        f"{eu_row['gap_pct_of_inventory']:+.1f} %.</p>"
+        f"<h3>Gap between accounts and inventories, {year}</h3>"
+        + _gap_chart(current).to_html(full_html=False, include_plotlyjs=False, config=NO_TOOLBAR)
+        + f"<h3>The bridge by country, {year}</h3>"
+        "<p><label>Country: <select id='emissions-bridge-country'>"
+        f"{options}</select></label></p>"
+        + _bridge_chart(eu_row).to_html(
+            full_html=False, include_plotlyjs=False, config=NO_TOOLBAR, div_id=BRIDGE_CHART_ID
+        )
+        + BRIDGE_SCRIPT.replace("STEPS_BY_GEO", json.dumps(steps_by_geo)).replace(
+            "CHART_ID", BRIDGE_CHART_ID
+        )
+        + "<details><summary>Figures for all countries (thousand tonnes)</summary>"
+        f"<div class='table'>{_bridge_table(current)}</div></details></section>"
+    )
+
+
+BRIDGE_SCRIPT = """<script>
+(() => {
+  const steps = STEPS_BY_GEO;
+  document.getElementById("emissions-bridge-country").addEventListener("change", (event) => {
+    const { x, text } = steps[event.target.value];
+    Plotly.restyle("CHART_ID", { x: [x], text: [text] });
+  });
+})();
+</script>"""
+
+
 def build_dashboard(warehouse: Path, geojson_path: Path) -> str:
     geojson = json.loads(geojson_path.read_text(encoding="utf-8"))
     with duckdb.connect(str(warehouse), read_only=True) as con:
@@ -65,6 +238,7 @@ def build_dashboard(warehouse: Path, geojson_path: Path) -> str:
             "where f.geo_level = 'eu_aggregate' or f.geo in ?",
             [list(FOCUS_COUNTRIES)],
         ).df()
+        bridge = con.execute("select * from marts.mart_emissions_bridge").df()
 
     sections = []
     for index, indicator in enumerate(indicators):
@@ -138,6 +312,7 @@ def build_dashboard(warehouse: Path, geojson_path: Path) -> str:
             + figure_trend.to_html(full_html=False, include_plotlyjs=False)
             + "</section>"
         )
+    sections.append(bridge_section(bridge))
 
     return PAGE_TEMPLATE.format(
         sections="\n".join(sections), repository=REPOSITORY_URL, retrieved_on=retrieved_on
@@ -156,6 +331,12 @@ PAGE_TEMPLATE = """<!doctype html>
   h1 {{ margin-bottom: 4px; }}
   section {{ border-top: 1px solid #d9e2ec; padding-top: 16px; margin-top: 24px; }}
   .meta {{ color: #52606d; font-size: 0.9rem; }}
+  .table {{ overflow-x: auto; }}
+  table {{ border-collapse: collapse; font-size: 0.85rem; font-variant-numeric: tabular-nums; }}
+  th, td {{ padding: 4px 10px; text-align: right; border-bottom: 1px solid #d9e2ec; }}
+  td, tbody th {{ white-space: nowrap; }}
+  th:first-child {{ text-align: left; }}
+  summary, select {{ font: inherit; }}
   footer {{ border-top: 1px solid #d9e2ec; margin-top: 32px; padding-top: 12px;
            color: #52606d; font-size: 0.85rem; }}
 </style>
