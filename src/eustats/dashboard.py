@@ -24,7 +24,7 @@ FOCUS_COUNTRIES = ("IT", "DE", "FR", "ES", "PL")
 EU_AGGREGATE = "EU27_2020"
 BRIDGE_DATASET = "env_ac_aibrid_r2"
 BRIDGE_CHART_ID = "emissions-bridge-chart"
-NO_TOOLBAR = {"displayModeBar": False, "responsive": True}  # it would cover the bar labels
+NO_TOOLBAR = {"displayModeBar": False, "responsive": True}  # it would cover labels and legends
 TOTAL_COLOUR, BRIDGE_ITEM_COLOUR = "#636efa", "#EF553B"
 # Three bars in the chart colours, embedded in the page so that it stays a single file.
 ICON = (
@@ -332,7 +332,7 @@ def build_dashboard(warehouse: Path, geojson_path: Path) -> str:
             # The first chart loads plotly.js (version matched to the Python package).
             + figure_map.to_html(full_html=False, include_plotlyjs="cdn" if index == 0 else False)
             + "<h3>EU27 and selected Member States</h3>"
-            + figure_trend.to_html(full_html=False, include_plotlyjs=False)
+            + figure_trend.to_html(full_html=False, include_plotlyjs=False, config=NO_TOOLBAR)
             + "</section>"
         )
     sections.append(bridge_section(bridge))
