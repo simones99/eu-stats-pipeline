@@ -37,7 +37,7 @@ BRIDGE_DATASET = "env_ac_aibrid_r2"
 BRIDGE_CHART_ID = "emissions-bridge-chart"
 # The toolbar would cover labels, legends and colour bars, and its tools need a mouse.
 CHART_CONFIG = {"displayModeBar": False, "responsive": True, "scrollZoom": False}
-TOTAL_COLOUR, BRIDGE_ITEM_COLOUR = "#636efa", "#EF553B"
+TOTAL_COLOUR, BRIDGE_ITEM_COLOUR = "#636efa", "#d9432a"
 # Three bars in the chart colours, embedded in the page so that it stays a single file.
 ICON = (
     "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'>"

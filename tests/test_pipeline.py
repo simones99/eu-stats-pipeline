@@ -269,6 +269,30 @@ def test_a_country_name_cannot_end_the_script_that_holds_it(run):
     assert "</script><b>" not in bridge_section(bridge)
 
 
+def contrast(one: str, other: str) -> float:
+    """Contrast ratio of two #rrggbb colours, as WCAG 2.2 defines it."""
+
+    def luminance(colour: str) -> float:
+        channels = [int(colour[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+        linear = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+        return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+    darker, lighter = sorted((luminance(one), luminance(other)))
+    return (lighter + 0.05) / (darker + 0.05)
+
+
+def test_bars_stand_out_from_the_plot_background(run):
+    # WCAG 1.4.11 asks for 3:1. The orange of the bridge items had 2.93:1.
+    assert round(contrast("#000000", "#ffffff"), 1) == 21
+    *_, (gap, layout, _), (bridge, _, _) = plotly_charts(
+        (run.site / "index.html").read_text(encoding="utf-8")
+    )
+    background = layout["template"]["layout"]["plot_bgcolor"]
+    bars = [gap[0]["marker"]["color"]]
+    bars += [bridge[0][part]["marker"]["color"] for part in ("increasing", "decreasing", "totals")]
+    assert min(contrast(colour, background) for colour in bars) >= 3, bars
+
+
 def test_dashboard_carries_its_own_icon(run):
     # Without one, browsers ask for /favicon.ico at the root of the domain, which is a 404.
     head = (run.site / "index.html").read_text(encoding="utf-8").split("</head>")[0]
