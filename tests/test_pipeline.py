@@ -91,19 +91,19 @@ def test_dashboard_sections_link_to_the_eurostat_dataset(run):
     assert "https://ec.europa.eu/eurostat/databrowser/view/demo_r_d3dens/default/table" in page
 
 
-def time_series_charts(page: str) -> dict[str, tuple[dict, dict]]:
-    """Plotly layout and config of the chart under each "EU27 and selected Member States"."""
+def time_series_charts(page: str) -> dict[str, tuple[list, dict, dict]]:
+    """Plotly traces, layout and config under each "EU27 and selected Member States"."""
     charts = {}
     for section in page.split("<h2>")[1:]:
         _, heading, chart = section.partition("<h3>EU27 and selected Member States</h3>")
         if heading:
             arguments = chart.split("Plotly.newPlot(", 1)[1].split("[", 1)[1]
             decoder = json.JSONDecoder()
-            _, end = decoder.raw_decode("[" + arguments)
+            traces, end = decoder.raw_decode("[" + arguments)
             rest = arguments[end - 1 :].lstrip(", \n")
             layout, end = decoder.raw_decode(rest)
             config, _ = decoder.raw_decode(rest[end:].lstrip(", \n"))
-            charts[section.split("</h2>")[0]] = layout, config
+            charts[section.split("</h2>")[0]] = traces, layout, config
     return charts
 
 
@@ -115,7 +115,7 @@ def test_time_series_legends_sit_above_the_plot_and_leave_it_the_full_width(run)
         "Population density",
         "Unemployment rate, 15-74 years",
     ]
-    for title, (layout, _) in charts.items():
+    for title, (_, layout, _) in charts.items():
         legend = layout["legend"]
         assert legend.get("orientation") == "h", title
         # Pinned to the top of the chart's box, where Plotly reserves its height. Pinned to the
@@ -124,9 +124,28 @@ def test_time_series_legends_sit_above_the_plot_and_leave_it_the_full_width(run)
         assert position == ["container", "top", 1], title
 
 
+def test_every_country_keeps_its_place_and_colour_in_all_time_series(run):
+    # The fixtures have no Germany, France or Spain: Poland must not slide into a free slot.
+    charts = time_series_charts((run.site / "index.html").read_text(encoding="utf-8"))
+    for title, (traces, _, _) in charts.items():
+        assert [(trace["name"], trace["line"]["color"]) for trace in traces] == [
+            ("European Union - 27 countries (from 2020)", "#1f2933"),
+            ("Italy", "#5471f5"),
+            ("Poland", "#7d1b9f"),
+        ], title
+
+
+def test_time_series_do_not_rely_on_colour_alone(run):
+    charts = time_series_charts((run.site / "index.html").read_text(encoding="utf-8"))
+    for title, (traces, _, _) in charts.items():
+        markers = {trace["name"]: trace["marker"]["symbol"] for trace in traces}
+        assert (markers["Italy"], markers["Poland"]) == ("square", "x"), title
+        assert len(set(markers.values())) == len(traces), title
+
+
 def test_no_toolbar_covers_the_time_series_legends(run):
     charts = time_series_charts((run.site / "index.html").read_text(encoding="utf-8"))
-    assert [config.get("displayModeBar") for _, config in charts.values()] == [False] * 3
+    assert [config.get("displayModeBar") for _, _, config in charts.values()] == [False] * 3
 
 
 def test_dashboard_carries_its_own_icon(run):
