@@ -20,6 +20,14 @@ vars:
     - unemployment_rate
   # Tolerance for the regional-to-national population coherence check.
   population_coherence_tolerance: 0.005
+  # Emissions bridge, in thousand tonnes: values are published with five decimals, so rounding
+  # alone explains differences up to 0.000025. The tolerance is one tonne.
+  emissions_bridge_tolerance: 0.001
+  # First reference year for which Eurostat describes the accounts as complete.
+  emissions_bridge_complete_from: 2008
+  # Year-on-year change in the adjustments that asks for a review, in percentage points of the
+  # inventory total.
+  emissions_adjustment_jump_pp: 2
 
 models:
   eustats:
