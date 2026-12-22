@@ -81,14 +81,18 @@ def log_ticks(low: float, high: float) -> list[float]:
     return ticks
 
 
-def _chart(figure: go.Figure, **options) -> str:
-    """HTML of a chart that stays as published when the reader scrolls the page over it."""
+def _chart(figure: go.Figure, description: str, **options) -> str:
+    """HTML of a chart that stays as published when the reader scrolls the page over it.
+
+    Screen readers get the description instead of the loose axis and legend labels.
+    """
     figure.update_layout(dragmode=False)
     if figure.data[0].type != "choropleth":
         figure.update_xaxes(fixedrange=True)
         figure.update_yaxes(fixedrange=True)
     defaults = {"full_html": False, "include_plotlyjs": False, "config": CHART_CONFIG}
-    return figure.to_html(**defaults | options)
+    chart = figure.to_html(**defaults | options)
+    return f"<div role='img' aria-label='{html.escape(description, quote=True)}'>{chart}</div>"
 
 
 def _table(label: str, header: Iterable[str], rows: Iterable[Iterable[str]]) -> str:
@@ -112,6 +116,12 @@ def _join_names(names: list[str]) -> str:
     return f"{', '.join(names[:-1])} and {names[-1]}" if len(names) > 1 else "".join(names)
 
 
+def _regions_at(regions: pd.DataFrame, value: float) -> str:
+    """Names of all the regions with this value, and the value."""
+    names = regions.loc[regions["obs_value"] == value, "geo_label"].tolist()
+    return f"{_join_names(names)} ({value:,.1f})"
+
+
 def _signed(value: float) -> str:
     """Rounded value with its sign, and a plain 0 for what rounds to zero."""
     return f"{round(value):+,}" if round(value) else "0"
@@ -128,6 +138,17 @@ def _bridge_values(row: pd.Series) -> dict[str, list]:
             for value, total in zip(values, is_total, strict=True)
         ],
     }
+
+
+def _bridge_description(row: pd.Series, year: int) -> str:
+    texts = _bridge_values(row)["text"]
+    steps = "; ".join(
+        f"{label.lower()} {text}" for (_, label, _), text in zip(BRIDGE_STEPS, texts, strict=True)
+    )
+    return (
+        f"Waterfall chart for {row['name']}, {year}, thousand tonnes of CO2 equivalent. "
+        f"{steps[0].upper()}{steps[1:]}."
+    )
 
 
 def _gap_chart(bridge: pd.DataFrame) -> go.Figure:
@@ -216,7 +237,7 @@ def bridge_section(bridge: pd.DataFrame) -> str:
     countries = current[current["geo"] != EU_AGGREGATE]
 
     widest = [
-        f"{html.escape(row['name'])} ({row['gap_pct_of_inventory']:+.1f} %)"
+        f"{row['name']} ({row['gap_pct_of_inventory']:+.1f} %)"
         for _, row in countries.head(3).iterrows()
     ]
     notes = []
@@ -236,7 +257,16 @@ def bridge_section(bridge: pd.DataFrame) -> str:
         f"<option value='{row['geo']}'>{html.escape(row['name'])}</option>"
         for _, row in choices.iterrows()
     )
-    steps_by_geo = {row["geo"]: _bridge_values(row) for _, row in choices.iterrows()}
+    steps_by_geo = {
+        row["geo"]: {**_bridge_values(row), "description": _bridge_description(row, year)}
+        for _, row in choices.iterrows()
+    }
+    gap_description = (
+        f"Bar chart of the gap between accounts and inventories by country, {year}, as a "
+        f"percentage of the inventory total. Widest: {_join_names(widest)}. "
+        f"EU27: {eu_row['gap_pct_of_inventory']:+.1f} %. "
+        "All values are in the table at the end of the section."
+    )
     source_url = DATABROWSER_URL.format(code=BRIDGE_DATASET)
     return (
         "<section><h2>Greenhouse gas emissions: from accounts to inventories</h2>"
@@ -245,14 +275,14 @@ def bridge_section(bridge: pd.DataFrame) -> str:
         "<p>Air emissions accounts count what the residents of a country emit, at home and "
         "abroad. Emission inventories count what is emitted from its territory, and leave "
         "international shipping and aviation out of the national total. "
-        f"The gap is widest in {_join_names(widest)}; for the EU27 it is "
+        f"The gap is widest in {html.escape(_join_names(widest))}; for the EU27 it is "
         f"{eu_row['gap_pct_of_inventory']:+.1f} %.</p>"
         f"<h3>Gap between accounts and inventories, {year}</h3>"
-        + _chart(_gap_chart(current))
+        + _chart(_gap_chart(current), gap_description)
         + f"<h3>The bridge by country, {year}</h3>"
         "<p><label>Country: <select id='emissions-bridge-country'>"
         f"{options}</select></label></p>"
-        + _chart(_bridge_chart(eu_row), div_id=BRIDGE_CHART_ID)
+        + _chart(_bridge_chart(eu_row), _bridge_description(eu_row, year), div_id=BRIDGE_CHART_ID)
         + BRIDGE_SCRIPT.replace("STEPS_BY_GEO", json.dumps(steps_by_geo)).replace(
             "CHART_ID", BRIDGE_CHART_ID
         )
@@ -265,8 +295,10 @@ BRIDGE_SCRIPT = """<script>
 (() => {
   const steps = STEPS_BY_GEO;
   document.getElementById("emissions-bridge-country").addEventListener("change", (event) => {
-    const { x, text } = steps[event.target.value];
+    const { x, text, description } = steps[event.target.value];
     Plotly.restyle("CHART_ID", { x: [x], text: [text] });
+    const image = document.getElementById("CHART_ID").closest("[role=img]");
+    image.setAttribute("aria-label", description);
   });
 })();
 </script>"""
@@ -373,6 +405,25 @@ def build_dashboard(warehouse: Path, geojson_path: Path) -> str:
             scale_note = "Logarithmic colour scale clipped to the 5th-95th percentiles"
         else:
             scale_note = "Colour scale clipped to the 5th-95th percentiles"
+        quantity = f"{label} ({unit})"
+        map_description = (
+            f"Map of NUTS 2 regions, {year}. {quantity}. "
+            f"Lowest: {_regions_at(current, current['obs_value'].min())}. "
+            f"Highest: {_regions_at(current, current['obs_value'].max())}. "
+            "All values are in the table after the chart."
+        )
+        first_year, last_year = by_year.index[0], by_year.index[-1]
+        changes = "; ".join(
+            f"{labels[geo]} from {by_year.at[first_year, geo]:,.1f} "
+            f"to {by_year.at[last_year, geo]:,.1f}"
+            for geo in shown
+            if by_year.loc[[first_year, last_year], geo].notna().all()
+        )
+        trend_description = (
+            f"Line chart, {first_year}-{last_year}. {quantity}. "
+            f"From {first_year} to {last_year}: {changes}. "
+            "All values are in the table after the chart."
+        )
         source_url = DATABROWSER_URL.format(code=dataset_code)
         sections.append(
             f"<section><h2>{html.escape(label)}</h2>"
@@ -381,7 +432,7 @@ def build_dashboard(warehouse: Path, geojson_path: Path) -> str:
             f"{scale_note}; outermost regions are outside the frame."
             f"{html.escape(note)}</p>"
             # The first chart loads plotly.js (version matched to the Python package).
-            + _chart(figure_map, include_plotlyjs="cdn" if index == 0 else False)
+            + _chart(figure_map, map_description, include_plotlyjs="cdn" if index == 0 else False)
             + _table(
                 f"{label}, by region, {year}",
                 ("Region", "Code", "Country", "Value", "Note"),
@@ -397,7 +448,7 @@ def build_dashboard(warehouse: Path, geojson_path: Path) -> str:
                 ),
             )
             + "<h3>EU27 and selected Member States</h3>"
-            + _chart(figure_trend)
+            + _chart(figure_trend, trend_description)
             + _table(
                 f"{label}, by year",
                 ("Year", *(labels[geo] for geo in shown)),

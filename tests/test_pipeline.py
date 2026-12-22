@@ -213,6 +213,33 @@ def test_every_table_can_be_scrolled_with_the_keyboard(run):
         assert "role='region'" in box
 
 
+def test_every_chart_is_described_in_words(run):
+    page = (run.site / "index.html").read_text(encoding="utf-8")
+    descriptions = [
+        html.unescape(label) for label in re.findall(r"<div role='img' aria-label='([^']*)'", page)
+    ]
+    assert len(descriptions) == len(plotly_charts(page))
+    *_, unemployment_map, unemployment_series, gap, bridge = descriptions
+    # Extremes read from the fixture with a separate script.
+    assert unemployment_map == (
+        "Map of NUTS 2 regions, 2025. Unemployment rate, 15-74 years (Percentage of labour force). "
+        "Lowest: Provincia Autonoma di Bolzano/Bozen (1.8). Highest: Campania (13.9). "
+        "All values are in the table after the chart."
+    )
+    assert unemployment_series.startswith(
+        "Line chart, 2015-2025. Unemployment rate, 15-74 years (Percentage of labour force). "
+        "From 2015 to 2025: European Union - 27 countries (from 2020) from 10.1 to 6.0; "
+        "Italy from 11.9 to 6.1; Poland from "
+    )
+    assert "Malta (+214.0 %), Denmark (+135.1 %) and Lithuania (+47.0 %)" in gap
+    assert bridge == (
+        "Waterfall chart for EU27, 2024, thousand tonnes of CO2 equivalent. "
+        "Accounts total 3,285,738; residents abroad -307,966; "
+        "non-residents on the territory +85,288; other adjustments -46,011; "
+        "inventory total 3,017,049."
+    )
+
+
 def test_dashboard_carries_its_own_icon(run):
     # Without one, browsers ask for /favicon.ico at the root of the domain, which is a 404.
     head = (run.site / "index.html").read_text(encoding="utf-8").split("</head>")[0]
