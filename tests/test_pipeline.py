@@ -91,20 +91,40 @@ def test_dashboard_sections_link_to_the_eurostat_dataset(run):
     assert "https://ec.europa.eu/eurostat/databrowser/view/demo_r_d3dens/default/table" in page
 
 
+def plotly_charts(page: str) -> list[tuple[list, dict, dict]]:
+    """Traces, layout and config of every Plotly chart, in page order."""
+    charts = []
+    decoder = json.JSONDecoder()
+    for call in page.split("Plotly.newPlot(")[1:]:
+        arguments = call.split("[", 1)[1]
+        traces, end = decoder.raw_decode("[" + arguments)
+        rest = arguments[end - 1 :].lstrip(", \n")
+        layout, end = decoder.raw_decode(rest)
+        config, _ = decoder.raw_decode(rest[end:].lstrip(", \n"))
+        charts.append((traces, layout, config))
+    return charts
+
+
 def time_series_charts(page: str) -> dict[str, tuple[list, dict, dict]]:
-    """Plotly traces, layout and config under each "EU27 and selected Member States"."""
+    """The chart under each "EU27 and selected Member States", by section title."""
     charts = {}
     for section in page.split("<h2>")[1:]:
         _, heading, chart = section.partition("<h3>EU27 and selected Member States</h3>")
         if heading:
-            arguments = chart.split("Plotly.newPlot(", 1)[1].split("[", 1)[1]
-            decoder = json.JSONDecoder()
-            traces, end = decoder.raw_decode("[" + arguments)
-            rest = arguments[end - 1 :].lstrip(", \n")
-            layout, end = decoder.raw_decode(rest)
-            config, _ = decoder.raw_decode(rest[end:].lstrip(", \n"))
-            charts[section.split("</h2>")[0]] = traces, layout, config
+            charts[section.split("</h2>")[0]] = plotly_charts(chart)[0]
     return charts
+
+
+def test_scrolling_the_page_over_a_chart_does_not_change_the_chart(run):
+    # A vertical swipe zoomed the line charts, and Poland went out of view. The wheel zoomed maps.
+    charts = plotly_charts((run.site / "index.html").read_text(encoding="utf-8"))
+    assert len(charts) == 8
+    for number, (traces, layout, config) in enumerate(charts):
+        assert config.get("scrollZoom") is False, number
+        assert layout.get("dragmode") is False, number
+        if traces[0]["type"] != "choropleth":
+            axes = [layout[axis].get("fixedrange") for axis in ("xaxis", "yaxis")]
+            assert axes == [True, True], number
 
 
 def test_time_series_legends_sit_above_the_plot_and_leave_it_the_full_width(run):
