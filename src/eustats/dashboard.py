@@ -65,6 +65,11 @@ def _join_names(names: list[str]) -> str:
     return f"{', '.join(names[:-1])} and {names[-1]}" if len(names) > 1 else "".join(names)
 
 
+def _signed(value: float) -> str:
+    """Rounded value with its sign, and a plain 0 for what rounds to zero."""
+    return f"{round(value):+,}" if round(value) else "0"
+
+
 def _bridge_values(row: pd.Series) -> dict[str, list]:
     """Signed bar lengths and their labels for one country, in the order of BRIDGE_STEPS."""
     values = [sign * float(row[column]) for column, _, sign in BRIDGE_STEPS]
@@ -72,7 +77,7 @@ def _bridge_values(row: pd.Series) -> dict[str, list]:
     return {
         "x": values,
         "text": [
-            f"{value:,.0f}" if total else f"{value:+,.0f}"
+            f"{value:,.0f}" if total else _signed(value)
             for value, total in zip(values, is_total, strict=True)
         ],
     }
@@ -137,10 +142,10 @@ def _bridge_table(bridge: pd.DataFrame) -> str:
     rows = []
     for _, row in bridge.iterrows():
         cells = [
-            f"{row[column]:+,.0f}" if column == "other_adjustments" else f"{row[column]:,.0f}"
+            _signed(row[column]) if column == "other_adjustments" else f"{row[column]:,.0f}"
             for column, _, _ in BRIDGE_STEPS
         ]
-        cells += [f"{row['gap']:+,.0f}", f"{row['gap_pct_of_inventory']:+.1f} %"]
+        cells += [_signed(row["gap"]), f"{row['gap_pct_of_inventory']:+.1f} %"]
         body = "".join(f"<td>{cell}</td>" for cell in cells)
         rows.append(f"<tr><th>{html.escape(row['name'])}</th>{body}</tr>")
     return f"<table><thead><tr>{header}</tr></thead><tbody>{''.join(rows)}</tbody></table>"

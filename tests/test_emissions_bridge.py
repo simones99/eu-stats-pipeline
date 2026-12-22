@@ -193,6 +193,11 @@ def test_the_dashboard_tabulates_the_bridge_of_the_latest_reported_year(section)
     assert "2025 is not shown: 26 of its 29 bridges contain estimated or imputed items." in section
 
 
+def test_an_adjustment_that_rounds_to_zero_has_no_sign(section):
+    # Denmark's adjustment for 2024 is -0.02429 thousand tonnes.
+    assert table_rows(section)["Denmark"][3] == "0"
+
+
 def test_the_dashboard_names_the_countries_with_the_largest_gap(section):
     assert (
         "The gap is widest in Malta (+214.0 %), Denmark (+135.1 %) and Lithuania (+47.0 %)"
