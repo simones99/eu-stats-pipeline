@@ -294,9 +294,9 @@ def build_report(warehouse: Path, run_results_path: Path) -> str:
         _markdown_table(nuts_versions),
         "## 5. Plausibility review",
         "",
-        "Year-on-year changes above the review thresholds (population ±5 %, GDP per "
-        "inhabitant ±25 %, unemployment ±5 percentage points). A flag `b` marks a break "
-        "in series declared by Eurostat; unflagged rows should be checked against the "
+        "Year-on-year changes above the review thresholds (population and population density "
+        "±5 %, GDP per inhabitant ±25 %, unemployment ±5 percentage points). A flag `b` marks "
+        "a break in series declared by Eurostat; unflagged rows should be checked against the "
         "source metadata.",
         "",
         _markdown_table(plausibility),

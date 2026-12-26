@@ -18,6 +18,14 @@ vars:
     - population
     - population_density
     - unemployment_rate
+  # Year-on-year change that asks for a review: a share of the previous value, except for
+  # the unemployment rate, where it is in percentage points. An indicator without an entry
+  # is not reviewed.
+  year_on_year_review_thresholds:
+    population: 0.05
+    population_density: 0.05
+    gdp_pps_per_inhabitant: 0.25
+    unemployment_rate: 5
   # Tolerance for the regional-to-national population coherence check.
   population_coherence_tolerance: 0.005
   # Emissions bridge, in thousand tonnes: values are published with five decimals, so rounding

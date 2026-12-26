@@ -82,6 +82,14 @@ def test_report_lists_coherence_result_and_census_break(run):
     assert "| population | PL91 | 2020-2021 |" in report
 
 
+def test_report_lists_density_changes_above_five_percent(run):
+    report = (run.docs / "quality-report.md").read_text()
+    # Algarve, 88.8 to 96.1 persons per km2; Slaskie fell by 4.5 %, below the threshold.
+    assert "| population_density | PT15 | 2021-2022 | 88.8 | 96.1 | +8.2 % |  |" in report
+    assert "| population_density | PL22 |" not in report
+    assert "population density ±5 %" in report
+
+
 def test_new_indicators_reach_the_regional_mart(run):
     with duckdb.connect(str(run.warehouse), read_only=True) as con:
         mapped = {
