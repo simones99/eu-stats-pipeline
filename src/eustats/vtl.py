@@ -21,9 +21,9 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "vtl" / "emissions_bridge.vtl"
 DBT_PROJECT = ROOT / "dbt" / "dbt_project.yml"
-BRIDGE_ITEMS = ROOT / "dbt" / "macros" / "emissions_bridge_columns.sql"
+BRIDGE_ITEMS_MACRO = ROOT / "dbt" / "macros" / "emissions_bridge_columns.sql"
 
-_CELL = [
+_CELL_IDENTIFIERS = [
     {"name": "GEO", "type": "String", "role": "Identifier", "nullable": False},
     {"name": "TIME_PERIOD", "type": "Time_Period", "role": "Identifier", "nullable": False},
     {"name": "INDIC_ENV", "type": "String", "role": "Identifier", "nullable": False},
@@ -33,14 +33,14 @@ DATA_STRUCTURES = {
         {
             "name": "EMISSIONS_BRIDGE",
             "DataStructure": [
-                *_CELL,
+                *_CELL_IDENTIFIERS,
                 {"name": "OBS_VALUE", "type": "Number", "role": "Measure", "nullable": True},
             ],
         },
         {
             "name": "EXPECTED_CELLS",
             "DataStructure": [
-                *_CELL,
+                *_CELL_IDENTIFIERS,
                 {"name": "EXPECTED", "type": "Number", "role": "Measure", "nullable": True},
             ],
         },
@@ -108,9 +108,18 @@ def _findings(rows: pd.DataFrame) -> Findings:
     }
 
 
-def _expected_cells(con: duckdb.DuckDBPyConnection, thresholds: dict) -> pd.DataFrame:
-    """Cells the completeness rule expects, from the sources the SQL rule reads."""
-    items = re.findall(r"'([A-Z0-9_]+)'\s*:", BRIDGE_ITEMS.read_text(encoding="utf-8"))
+def _dbt_vars() -> dict:
+    """Thresholds and the first complete year, shared with the SQL rules."""
+    return yaml.safe_load(DBT_PROJECT.read_text(encoding="utf-8"))["vars"]
+
+
+def expected_cells(con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
+    """Cells the completeness rule expects, from the sources the SQL rule reads.
+
+    Every bridge item, for the EU27 and each Member State, from the first complete year to
+    the latest year in the table.
+    """
+    items = re.findall(r"'([A-Z0-9_]+)'\s*:", BRIDGE_ITEMS_MACRO.read_text(encoding="utf-8"))
     return con.execute(
         'select geo as "GEO", cast(time_period as varchar) as "TIME_PERIOD", '
         'item as "INDIC_ENV", 1 as "EXPECTED" '
@@ -119,13 +128,11 @@ def _expected_cells(con: duckdb.DuckDBPyConnection, thresholds: dict) -> pd.Data
         "     (select unnest(generate_series(?, (select max(time_period) "
         "      from marts.mart_emissions_bridge))) as time_period), "
         "     (select unnest(?) as item)",
-        [thresholds["emissions_bridge_complete_from"], items],
+        [_dbt_vars()["emissions_bridge_complete_from"], items],
     ).df()
 
 
-def _run_script(
-    bridge: pd.DataFrame, expected: pd.DataFrame, thresholds: dict
-) -> dict[str, Findings]:
+def _run_script(bridge: pd.DataFrame, expected: pd.DataFrame) -> dict[str, Findings]:
     try:
         import vtlengine
     except ImportError as error:
@@ -134,6 +141,7 @@ def _run_script(
             "Install it with: pip install -e '.[vtl]'"
         ) from error
 
+    thresholds = _dbt_vars()
     results = vtlengine.run(
         SCRIPT,
         DATA_STRUCTURES,
@@ -148,14 +156,13 @@ def _run_script(
 
 def compare_with_sql(warehouse: Path) -> list[RuleComparison]:
     """Run the VTL rules on the warehouse data and set them against the stored dbt results."""
-    thresholds = yaml.safe_load(DBT_PROJECT.read_text(encoding="utf-8"))["vars"]
     with duckdb.connect(str(warehouse), read_only=True) as con:
         bridge = con.execute(
             'select geo as "GEO", cast(time_period as varchar) as "TIME_PERIOD", '
             'bridge_item as "INDIC_ENV", obs_value as "OBS_VALUE" '
             "from staging.stg_eurostat__emissions_bridge"
         ).df()
-        expected = _expected_cells(con, thresholds)
+        expected = expected_cells(con)
         sql = {name: _findings(con.execute(q).df()) for name, q in SQL_FINDINGS.items()}
-    vtl = _run_script(bridge, expected, thresholds)
+    vtl = _run_script(bridge, expected)
     return [RuleComparison(name, sql[name], vtl[name]) for name in SQL_FINDINGS]

@@ -19,6 +19,35 @@ def vtl_check():
     return _check
 
 
+def test_every_item_is_expected_for_the_eu27_and_each_member_state_since_2008(run):
+    # Needs no vtlengine. The fixtures end in 2025: 18 years, 28 areas, 12 bridge items.
+    from eustats.vtl import expected_cells
+
+    with duckdb.connect(str(run.warehouse), read_only=True) as con:
+        cells = expected_cells(con)
+
+    assert len(cells) == 18 * 28 * 12
+    assert not cells.duplicated(["GEO", "TIME_PERIOD", "INDIC_ENV"]).any()
+    assert sorted(cells["TIME_PERIOD"].unique()) == [str(year) for year in range(2008, 2026)]
+    assert cells["GEO"].nunique() == 28
+    assert {"EU27_2020", "IT", "MT"} <= set(cells["GEO"])
+    assert "NO" not in set(cells["GEO"])
+    assert set(cells["INDIC_ENV"]) == {
+        "AEMIS_RES",
+        "AEMIS_RES_ABR",
+        "AEMIS_RES_ABR_FWTR",
+        "AEMIS_RES_ABR_LTR",
+        "AEMIS_RES_ABR_WTR",
+        "AEMIS_RES_ABR_ATR",
+        "AEMIS_TER_NRES",
+        "AEMIS_TER_NRES_LTR",
+        "AEMIS_TER_NRES_WTR",
+        "AEMIS_TER_NRES_ATR",
+        "ADJ_SD",
+        "AEMIS_TER",
+    }
+
+
 def test_vtl_and_sql_agree_on_published_data(run, vtl_check):
     rules = vtl_check(run)
 
@@ -27,7 +56,8 @@ def test_vtl_and_sql_agree_on_published_data(run, vtl_check):
     assert rules["identity"].vtl == rules["sub_items"].vtl == {}
     # Iceland's adjustments: -14.76 % of the inventory in 2023, -0.70 % in 2024.
     assert rules["adjustment_jumps"].vtl[("IS", 2024)] == pytest.approx(14.06, abs=0.005)
-    # Ireland published neither residence item, nor their transport modes, for 2008.
+    # For 2008 Ireland published neither residents abroad nor non-residents on the territory,
+    # nor their transport modes.
     assert set(rules["completeness"].vtl) == {
         ("IE", 2008, item)
         for item in (
@@ -63,7 +93,7 @@ def test_vtl_and_sql_flag_the_same_broken_cells(run_with, vtl_check):
     assert rules["sub_items"].vtl == {("NL", 2023, "AEMIS_TER_NRES"): pytest.approx(5, abs=0.001)}
 
 
-def test_vtl_and_sql_miss_the_same_cells(run_with, vtl_check):
+def test_vtl_and_sql_report_the_same_missing_cells(run_with, vtl_check):
     # A row dropped and a value emptied for Member States, a row dropped for the EU27, and a
     # row dropped for Norway, which is outside the scope of the rule.
     exit_code, paths = run_with(
