@@ -73,13 +73,13 @@ Latest non-missing value of each indicator for each NUTS 2024 level-2 region.
 
 | Column | Type | Description |
 |---|---|---|
-| `indicator_id` | VARCHAR |  |
-| `geo` | VARCHAR |  |
-| `geo_label` | VARCHAR |  |
-| `country_code` | VARCHAR |  |
+| `indicator_id` | VARCHAR | Indicator identifier. |
+| `geo` | VARCHAR | NUTS 2024 level-2 code. |
+| `geo_label` | VARCHAR | English label from the Eurostat GEO codelist. |
+| `country_code` | VARCHAR | Two-letter country code. |
 | `time_period` | INTEGER | Year of the latest available value. |
-| `obs_value` | DOUBLE |  |
-| `obs_flag` | VARCHAR |  |
+| `obs_value` | DOUBLE | Observation value in the unit given in config/datasets.yml. |
+| `obs_flag` | VARCHAR | Eurostat observation status flag. |
 
 ## `staging.stg_config__indicators`
 
@@ -87,7 +87,12 @@ Indicator metadata, plausibility ranges and dashboard settings.
 
 | Column | Type | Description |
 |---|---|---|
-| `indicator_id` | VARCHAR |  |
+| `indicator_id` | VARCHAR | Indicator identifier from config/datasets.yml. |
+| `dataset_code` | VARCHAR | Code of the Eurostat dataset. |
+| `label` | VARCHAR | Indicator name shown in the outputs. |
+| `unit` | VARCHAR | Unit of measure shown in the outputs. |
+| `valid_min` | DOUBLE | Lowest plausible value; a lower one fails the build. |
+| `valid_max` | DOUBLE | Highest plausible value; a higher one fails the build. |
 | `on_dashboard` | BOOLEAN | False for indicators kept in the pipeline but not shown on the dashboard. |
 | `map_midpoint` | DOUBLE | Value the diverging map colour scale is centred on; null for a sequential scale. |
 | `map_log_scale` | BOOLEAN | True when the map is coloured by the logarithm of the value. |
@@ -114,8 +119,8 @@ Eurostat GEO codelist with English labels.
 
 | Column | Type | Description |
 |---|---|---|
-| `geo` | VARCHAR |  |
-| `geo_label` | VARCHAR |  |
+| `geo` | VARCHAR | Eurostat GEO code. |
+| `geo_label` | VARCHAR | English label of the code. |
 
 ## `staging.stg_eurostat__obs_flags`
 
@@ -123,8 +128,8 @@ Eurostat OBS_FLAG codelist with English meanings.
 
 | Column | Type | Description |
 |---|---|---|
-| `obs_flag` | VARCHAR |  |
-| `flag_meaning` | VARCHAR |  |
+| `obs_flag` | VARCHAR | Eurostat observation status flag, single or combined. |
+| `flag_meaning` | VARCHAR | English meaning of the flag. |
 
 ## `staging.stg_eurostat__observations`
 
@@ -150,4 +155,6 @@ NUTS 2024 level-2 regions available in the GISCO geometry file.
 
 | Column | Type | Description |
 |---|---|---|
-| `nuts_id` | VARCHAR |  |
+| `nuts_id` | VARCHAR | NUTS 2024 level-2 code. |
+| `country_code` | VARCHAR | Two-letter country code. |
+| `name_latn` | VARCHAR | Region name in Latin script. |
