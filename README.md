@@ -22,7 +22,7 @@ GISCO NUTS 2024 ───┘                                                  �
   - A coherence check: the regional population must sum to the national total.
   - Year-on-year changes that need a manual review.
   - NUTS version comparability.
-  - Emissions bridge: four rules on the accounting identity between air emissions accounts and emission inventories, its sub-items, its completeness and jumps in its adjustments. Three of them are also written in [VTL](vtl/emissions_bridge.vtl), the SDMX validation language, and checked against the SQL version.
+  - Emissions bridge: four rules on the accounting identity between air emissions accounts and emission inventories, its sub-items, its completeness and jumps in its adjustments. All four are also written in [VTL](vtl/emissions_bridge.vtl), the SDMX validation language, and checked against the SQL version.
 - **Quality report** structured by the ESS quality dimensions. It reports flag shares (estimated, provisional, break in series), completeness, timeliness and every check result. It is [published with the dashboard](https://simones99.github.io/eu-stats-pipeline/quality-report.html), from the same run; [docs/quality-report.md](docs/quality-report.md) is the copy of the last committed run.
 - **Data dictionary** generated from the dbt project: [docs/data-dictionary.md](docs/data-dictionary.md).
 - **Dashboard.** A static HTML page with NUTS 2 maps and national time series (`site/index.html`) for GDP per inhabitant relative to the EU27 average, population density and unemployment, plus the bridge from greenhouse gas accounts to inventories by country, published on [GitHub Pages](https://simones99.github.io/eu-stats-pipeline/).

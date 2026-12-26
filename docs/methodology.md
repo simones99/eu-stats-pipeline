@@ -74,7 +74,7 @@ Eurostat publishes the [validation rules](https://ec.europa.eu/eurostat/document
 
 ### The same rules in VTL
 
-The identity, the additivity and the jumps are also written in VTL, the validation language of SDMX: [`vtl/emissions_bridge.vtl`](../vtl/emissions_bridge.vtl). `eustats vtl` runs them on the staging table of the last build and compares the flagged cells, and the size of each deviation, with the results of the dbt tests. It exits with an error if they differ. Both versions read their thresholds from `dbt/dbt_project.yml`. The completeness rule exists in SQL only.
+The four rules are also written in VTL, the validation language of SDMX: [`vtl/emissions_bridge.vtl`](../vtl/emissions_bridge.vtl). `eustats vtl` runs them on the staging table of the last build and compares the flagged cells, and the size of each deviation, with the results of the dbt tests. It exits with an error if they differ. Both versions read their thresholds from `dbt/dbt_project.yml`. The completeness rule also needs the list of cells that must be published; it is built for the VTL script from what the SQL rule reads: the list of Member States, the first complete year and the bridge items.
 
 The script runs on [vtlengine](https://pypi.org/project/vtlengine/), which is licensed under **AGPL-3.0**, while this repository is MIT. For this reason it is an optional extra (`pip install -e '.[vtl]'`), it is not in `requirements.txt`, and no other step of the pipeline imports it. Anyone who redistributes the pipeline together with vtlengine, or offers it as a network service, should check the AGPL terms.
 
