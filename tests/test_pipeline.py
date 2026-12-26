@@ -90,6 +90,14 @@ def test_report_lists_density_changes_above_five_percent(run):
     assert "population density ±5 %" in report
 
 
+def test_report_lists_changes_in_the_gdp_index_above_fifteen_percent(run):
+    report = (run.docs / "quality-report.md").read_text()
+    # Algarve rose from 71 to 84. Groningen fell from 140 to 120: 20 index points, but 14.3 %.
+    assert "| gdp_pps_pct_eu27 | PT15 | 2021-2022 | 71.0 | 84.0 | +18.3 % |  |" in report
+    assert "| gdp_pps_pct_eu27 | NL11 | 2022-2023 |" not in report
+    assert "GDP index (EU27 = 100) ±15 %" in report
+
+
 def test_new_indicators_reach_the_regional_mart(run):
     with duckdb.connect(str(run.warehouse), read_only=True) as con:
         mapped = {

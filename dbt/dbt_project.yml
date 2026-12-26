@@ -25,6 +25,7 @@ vars:
     population: 0.05
     population_density: 0.05
     gdp_pps_per_inhabitant: 0.25
+    gdp_pps_pct_eu27: 0.15
     unemployment_rate: 5
   # Tolerance for the regional-to-national population coherence check.
   population_coherence_tolerance: 0.005

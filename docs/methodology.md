@@ -42,7 +42,7 @@ The index (EU27 = 100) and the density are the series Eurostat publishes, not va
 | Codes exist in the Eurostat GEO and OBS_FLAG codelists | Conformity | error |
 | Value within the plausibility range set per indicator | Plausibility | error |
 | Sum of NUTS 2024 level-2 populations equals the national total (±0.5 %) | Coherence | error |
-| Year-on-year change above review threshold (population and population density ±5 %, GDP per inhabitant ±25 %, unemployment ±5 pp) | Plausibility | warning |
+| Year-on-year change above review threshold (population and population density ±5 %, GDP per inhabitant ±25 %, GDP index ±15 %, unemployment ±5 pp) | Plausibility | warning |
 | NUTS 2 codes with recent data but no NUTS 2024 geometry | Comparability | warning |
 | Emissions bridge: accounts and bridge items give the inventory total (±0.001 thousand tonnes) | Coherence | error |
 | Emissions bridge: transport modes add up to their parent item (±0.001 thousand tonnes) | Coherence | error |
@@ -99,9 +99,8 @@ The script runs on [vtlengine](https://pypi.org/project/vtlengine/), which is li
 ## Limitations
 
 - The density map uses a logarithmic colour scale, because a few city regions are more than a hundred times denser than the least populated ones.
-- The year-on-year review covers population, population density, GDP per inhabitant in PPS and unemployment. The index (EU27 = 100) has no threshold of its own.
 - Outermost regions are outside the map frame. Their values are in the table below each map.
-- The thresholds of the plausibility review are judgement calls, not official Eurostat validation rules. The density threshold is the one used for population: on the data of December 2026 the median change in density is 0.4 % and the threshold leaves 35 of 3,234 changes to review, 9 of them flagged as a break in series.
+- The thresholds of the plausibility review are judgement calls, not official Eurostat validation rules. For the GDP index and the population density the change is relative, because the spread of the changes grows with the level in absolute terms and not in relative terms. On the data of December 2026, the 99th percentile of the changes in the index is 7 points below an index of 75 and 23 points from 150, but 12 % and 11 %; a threshold in index points would flag almost only the richest regions. The 15 % threshold leaves 11 of 3,276 changes to review. The density threshold is the one used for population and leaves 35 of 3,234 changes, 9 of them flagged as a break in series.
 - The emissions bridge covers total greenhouse gases only: no other pollutants and no breakdown by economic activity.
 - The bridge rules test the published figures against each other. They cannot tell whether an item is correct, only whether the items fit together.
 
