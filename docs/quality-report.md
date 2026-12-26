@@ -1,6 +1,6 @@
 # Data quality report
 
-Generated 2026-12-22 14:25 UTC by `eustats report`. Structure follows the quality dimensions of the European Statistical System (ESS).
+Generated 2026-12-26 16:29 UTC by `eustats report`. Structure follows the quality dimensions of the European Statistical System (ESS).
 
 **Validation summary:** 42 checks, 0 failed, 4 warnings for manual review.
 
@@ -10,15 +10,15 @@ Every raw file is recorded in `data/raw/manifest.json` with its source URL, retr
 
 | file | dataset_code | rows | sha256_prefix | retrieved_at | offline_fixture |
 |---|---|---|---|---|---|
-| emissions_bridge.csv | [env_ac_aibrid_r2](https://ec.europa.eu/eurostat/databrowser/view/env_ac_aibrid_r2/default/table?lang=en) | 13264 | 33b6aa76dbec | 2026-12-22T14:25:46+00:00 | False |
-| gdp_pps_pct_eu27.csv | [nama_10r_2gdp](https://ec.europa.eu/eurostat/databrowser/view/nama_10r_2gdp/default/table?lang=en) | 4256 | 436ffe1c2365 | 2026-12-22T14:25:46+00:00 | False |
-| gdp_pps_per_inhabitant.csv | [nama_10r_2gdp](https://ec.europa.eu/eurostat/databrowser/view/nama_10r_2gdp/default/table?lang=en) | 4256 | da5b441cd694 | 2026-12-22T14:25:46+00:00 | False |
-| geo_codelist.csv | ESTAT:GEO | 4292 | 42d18945fe09 | 2026-12-22T14:25:46+00:00 | False |
-| nuts2_2024.geojson | GISCO:NUTS_2024_LEVL_2 |  | 33124a7520d3 | 2026-12-22T14:25:46+00:00 | False |
-| obs_flag_codelist.csv | ESTAT:OBS_FLAG | 42 | beea4f08234d | 2026-12-22T14:25:46+00:00 | False |
-| population.csv | [demo_r_d2jan](https://ec.europa.eu/eurostat/databrowser/view/demo_r_d2jan/default/table?lang=en) | 5261 | e40a4735d04e | 2026-12-22T14:25:46+00:00 | False |
-| population_density.csv | [demo_r_d3dens](https://ec.europa.eu/eurostat/databrowser/view/demo_r_d3dens/default/table?lang=en) | 18346 | b460d8406cc9 | 2026-12-22T14:25:46+00:00 | False |
-| unemployment_rate.csv | [lfst_r_lfu3rt](https://ec.europa.eu/eurostat/databrowser/view/lfst_r_lfu3rt/default/table?lang=en) | 5070 | 079608a8b072 | 2026-12-22T14:25:46+00:00 | False |
+| emissions_bridge.csv | [env_ac_aibrid_r2](https://ec.europa.eu/eurostat/databrowser/view/env_ac_aibrid_r2/default/table?lang=en) | 13264 | 33b6aa76dbec | 2026-12-26T16:29:13+00:00 | False |
+| gdp_pps_pct_eu27.csv | [nama_10r_2gdp](https://ec.europa.eu/eurostat/databrowser/view/nama_10r_2gdp/default/table?lang=en) | 4256 | 436ffe1c2365 | 2026-12-26T16:29:13+00:00 | False |
+| gdp_pps_per_inhabitant.csv | [nama_10r_2gdp](https://ec.europa.eu/eurostat/databrowser/view/nama_10r_2gdp/default/table?lang=en) | 4256 | da5b441cd694 | 2026-12-26T16:29:13+00:00 | False |
+| geo_codelist.csv | ESTAT:GEO | 4292 | 42d18945fe09 | 2026-12-26T16:29:13+00:00 | False |
+| nuts2_2024.geojson | GISCO:NUTS_2024_LEVL_2 |  | 33124a7520d3 | 2026-12-26T16:29:13+00:00 | False |
+| obs_flag_codelist.csv | ESTAT:OBS_FLAG | 42 | beea4f08234d | 2026-12-26T16:29:13+00:00 | False |
+| population.csv | [demo_r_d2jan](https://ec.europa.eu/eurostat/databrowser/view/demo_r_d2jan/default/table?lang=en) | 5261 | e40a4735d04e | 2026-12-26T16:29:13+00:00 | False |
+| population_density.csv | [demo_r_d3dens](https://ec.europa.eu/eurostat/databrowser/view/demo_r_d3dens/default/table?lang=en) | 18346 | b460d8406cc9 | 2026-12-26T16:29:13+00:00 | False |
+| unemployment_rate.csv | [lfst_r_lfu3rt](https://ec.europa.eu/eurostat/databrowser/view/lfst_r_lfu3rt/default/table?lang=en) | 5070 | 079608a8b072 | 2026-12-26T16:29:13+00:00 | False |
 
 ## 1. Relevance
 
@@ -74,7 +74,7 @@ Validation checks (dbt tests):
 |---|---|---|
 | assert_emissions_bridge_is_complete | warn | 9 |
 | assert_no_emissions_adjustment_jumps | warn | 20 |
-| assert_no_extreme_year_on_year_changes | warn | 24 |
+| assert_no_extreme_year_on_year_changes | warn | 70 |
 | assert_nuts2_codes_in_gisco_2024 | warn | 5 |
 | accepted_values_dim_geo_geo_level__eu_aggregate__country__nuts1__nuts2__nuts3__other_aggregate | pass | 0 |
 | assert_emissions_bridge_identity | pass | 0 |
@@ -150,10 +150,31 @@ The identity holds in 700 of 700 cells with all five items; the transport modes 
 
 ## 5. Plausibility review
 
-Year-on-year changes above the review thresholds (population ±5 %, GDP per inhabitant ±25 %, unemployment ±5 percentage points). A flag `b` marks a break in series declared by Eurostat; unflagged rows should be checked against the source metadata.
+Year-on-year changes above the review threshold of each indicator (pp: percentage points):
+
+| indicator_id | threshold |
+|---|---|
+| population | ±5 % |
+| population_density | ±5 % |
+| gdp_pps_per_inhabitant | ±25 % |
+| gdp_pps_pct_eu27 | ±15 % |
+| unemployment_rate | ±5 pp |
+
+A flag `b` marks a break in series declared by Eurostat; unflagged rows should be checked against the source metadata.
 
 | indicator_id | geo | years | previous_value | obs_value | change | flag |
 |---|---|---|---|---|---|---|
+| gdp_pps_pct_eu27 | BG34 | 2021-2022 | 46.0 | 58.0 | +26.1 % |  |
+| gdp_pps_pct_eu27 | EL42 | 2019-2020 | 70.0 | 57.0 | -18.6 % | p |
+| gdp_pps_pct_eu27 | EL62 | 2019-2020 | 61.0 | 50.0 | -18.0 % | p |
+| gdp_pps_pct_eu27 | ES53 | 2019-2020 | 100.0 | 78.0 | -22.0 % |  |
+| gdp_pps_pct_eu27 | ES7 | 2019-2020 | 72.0 | 60.0 | -16.7 % |  |
+| gdp_pps_pct_eu27 | ES70 | 2019-2020 | 72.0 | 60.0 | -16.7 % |  |
+| gdp_pps_pct_eu27 | IE05 | 2022-2023 | 270.0 | 229.0 | -15.2 % |  |
+| gdp_pps_pct_eu27 | NL11 | 2021-2022 | 120.0 | 140.0 | +16.7 % |  |
+| gdp_pps_pct_eu27 | PT15 | 2021-2022 | 71.0 | 84.0 | +18.3 % |  |
+| gdp_pps_pct_eu27 | PT3 | 2021-2022 | 71.0 | 82.0 | +15.5 % |  |
+| gdp_pps_pct_eu27 | PT30 | 2021-2022 | 71.0 | 82.0 | +15.5 % |  |
 | gdp_pps_per_inhabitant | BG34 | 2020-2021 | 12300.0 | 15400.0 | +25.2 % |  |
 | gdp_pps_per_inhabitant | BG34 | 2021-2022 | 15400.0 | 20800.0 | +35.1 % |  |
 | gdp_pps_per_inhabitant | NL11 | 2021-2022 | 40100.0 | 50600.0 | +26.2 % |  |
@@ -169,6 +190,41 @@ Year-on-year changes above the review thresholds (population ±5 %, GDP per inha
 | population | PT1A | 2021-2022 | 2071857.0 | 2184555.0 | +5.4 % | b |
 | population | RO42 | 2021-2022 | 1758582.0 | 1669531.0 | -5.1 % | e |
 | population | SK01 | 2021-2022 | 677024.0 | 723714.0 | +6.9 % |  |
+| population_density | BG | 2021-2022 | 63.0 | 58.8 | -6.7 % |  |
+| population_density | BG3 | 2021-2022 | 50.8 | 46.5 | -8.5 % |  |
+| population_density | BG31 | 2021-2022 | 38.4 | 35.9 | -6.5 % |  |
+| population_density | BG32 | 2021-2022 | 52.5 | 47.1 | -10.3 % |  |
+| population_density | BG33 | 2021-2022 | 63.4 | 56.7 | -10.6 % |  |
+| population_density | BG34 | 2021-2022 | 52.2 | 48.5 | -7.1 % |  |
+| population_density | BG42 | 2021-2022 | 63.5 | 58.9 | -7.2 % |  |
+| population_density | DE3 | 2015-2016 | 3922.5 | 4193.2 | +6.9 % | b |
+| population_density | DE30 | 2015-2016 | 3922.5 | 4193.2 | +6.9 % | b |
+| population_density | DE5 | 2015-2016 | 1587.4 | 1726.7 | +8.8 % | b |
+| population_density | DE50 | 2015-2016 | 1587.4 | 1726.7 | +8.8 % | b |
+| population_density | DE6 | 2015-2016 | 2351.1 | 2533.7 | +7.8 % | b |
+| population_density | DE60 | 2015-2016 | 2351.1 | 2533.7 | +7.8 % | b |
+| population_density | DK01 | 2015-2016 | 695.1 | 738.5 | +6.2 % | b |
+| population_density | EL4 | 2021-2022 | 70.0 | 66.1 | -5.6 % |  |
+| population_density | EL41 | 2021-2022 | 60.3 | 51.3 | -14.9 % |  |
+| population_density | EL42 | 2021-2022 | 66.5 | 62.5 | -6.0 % |  |
+| population_density | EL51 | 2021-2022 | 42.7 | 40.0 | -6.3 % |  |
+| population_density | EL64 | 2021-2022 | 36.0 | 32.8 | -8.9 % |  |
+| population_density | EL65 | 2021-2022 | 36.9 | 34.7 | -6.0 % |  |
+| population_density | ES64 | 2015-2016 | 6512.8 | 6061.1 | -6.9 % | b |
+| population_density | FRY5 | 2021-2022 | 777.6 | 835.4 | +7.4 % | p |
+| population_density | HR03 | 2021-2022 | 55.9 | 52.9 | -5.4 % |  |
+| population_density | PL62 | 2021-2022 | 60.8 | 57.0 | -6.2 % | ep |
+| population_density | PL72 | 2021-2022 | 104.3 | 97.8 | -6.2 % | ep |
+| population_density | PL8 | 2021-2022 | 84.8 | 80.0 | -5.7 % | ep |
+| population_density | PL81 | 2021-2022 | 83.5 | 78.5 | -6.0 % | ep |
+| population_density | PL82 | 2021-2022 | 117.6 | 111.0 | -5.6 % | ep |
+| population_density | PL84 | 2021-2022 | 57.3 | 54.3 | -5.2 % | ep |
+| population_density | PL91 | 2021-2022 | 513.7 | 542.7 | +5.6 % | ep |
+| population_density | PT15 | 2021-2022 | 88.8 | 96.1 | +8.2 % |  |
+| population_density | PT17 | 2015-2016 | 932.3 | 1002.5 | +7.5 % | b |
+| population_density | RO22 | 2017-2018 | 78.1 | 71.6 | -8.3 % |  |
+| population_density | RO42 | 2021-2022 | 55.4 | 52.4 | -5.4 % | e |
+| population_density | SK01 | 2021-2022 | 333.2 | 359.2 | +7.8 % |  |
 | unemployment_rate | EL4 | 2021-2022 | 16.6 | 11.6 | -5.0 pp |  |
 | unemployment_rate | EL42 | 2021-2022 | 18.8 | 10.7 | -8.1 pp |  |
 | unemployment_rate | EL43 | 2019-2020 | 11.7 | 17.3 | +5.6 pp |  |

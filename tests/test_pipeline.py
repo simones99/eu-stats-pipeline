@@ -82,6 +82,30 @@ def test_report_lists_coherence_result_and_census_break(run):
     assert "| population | PL91 | 2020-2021 |" in report
 
 
+def test_report_lists_density_changes_above_five_percent(run):
+    report = (run.docs / "quality-report.md").read_text()
+    # Algarve, 88.8 to 96.1 persons per km2; Slaskie fell by 4.5 %, below the threshold.
+    assert "| population_density | PT15 | 2021-2022 | 88.8 | 96.1 | +8.2 % |  |" in report
+    assert "| population_density | PL22 |" not in report
+    assert "| population_density | ±5 % |" in report
+
+
+def test_report_lists_changes_in_the_gdp_index_above_fifteen_percent(run):
+    report = (run.docs / "quality-report.md").read_text()
+    # Algarve rose from 71 to 84. Groningen fell from 140 to 120: 20 index points, but 14.3 %.
+    assert "| gdp_pps_pct_eu27 | PT15 | 2021-2022 | 71.0 | 84.0 | +18.3 % |  |" in report
+    assert "| gdp_pps_pct_eu27 | NL11 | 2022-2023 |" not in report
+    assert "| gdp_pps_pct_eu27 | ±15 % |" in report
+
+
+def test_report_states_the_review_threshold_of_every_reviewed_indicator(run):
+    report = (run.docs / "quality-report.md").read_text()
+    section = report.split("## 5. Plausibility review")[1]
+    assert "| population | ±5 % |" in section
+    assert "| gdp_pps_per_inhabitant | ±25 % |" in section
+    assert "| unemployment_rate | ±5 pp |" in section
+
+
 def test_new_indicators_reach_the_regional_mart(run):
     with duckdb.connect(str(run.warehouse), read_only=True) as con:
         mapped = {
