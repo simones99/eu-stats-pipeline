@@ -59,7 +59,7 @@ pytest -q          # unit tests and an offline end-to-end run, including all dbt
 ruff check src tests
 ```
 
-CI runs both on every push, first without vtlengine and then with it: without it the tests that compare VTL and SQL are skipped. The `publish` workflow runs the pipeline on live data once a month (or on demand). It keeps the quality report, data dictionary and dashboard as a build artifact for review, and deploys the dashboard and the quality report to GitHub Pages together.
+CI runs both on every pull request and on every push to `main`, without vtlengine, so the tests that compare VTL and SQL are skipped. It then installs vtlengine and runs those tests. The `publish` workflow runs the pipeline on live data once a month (or on demand). It keeps the quality report, data dictionary and dashboard as a build artifact for review, and deploys the dashboard and the quality report to GitHub Pages together.
 
 ## Project layout
 

@@ -85,13 +85,19 @@ models:
             combination_of_columns: [indicator_id, geo]
     columns:
       - name: indicator_id
+        description: Indicator identifier.
       - name: geo
+        description: NUTS 2024 level-2 code.
       - name: geo_label
+        description: English label from the Eurostat GEO codelist.
       - name: country_code
+        description: Two-letter country code.
       - name: time_period
         description: Year of the latest available value.
       - name: obs_value
+        description: Observation value in the unit given in config/datasets.yml.
       - name: obs_flag
+        description: Eurostat observation status flag.
 
   - name: mart_emissions_bridge
     description: >

@@ -27,6 +27,29 @@ def test_all_outputs_are_written(run):
         assert path.stat().st_size > 0
 
 
+def test_the_dictionary_describes_every_column_of_every_model(run):
+    with duckdb.connect(str(run.warehouse), read_only=True) as con:
+        built = set(
+            con.execute(
+                "select table_schema || '.' || table_name, column_name "
+                "from information_schema.columns where table_schema in ('marts', 'staging')"
+            ).fetchall()
+        )
+    described = set()
+    for section in (run.docs / "data-dictionary.md").read_text().split("\n## `")[1:]:
+        model = section.split("`")[0]
+        for column, description in re.findall(r"^\| `(\w+)` \| .*? \| (.*) \|$", section, re.M):
+            if description:
+                described.add((model, column))
+    assert sorted(built - described) == []
+
+
+def test_the_dashboard_links_to_the_current_eurostat_copyright_notice(run):
+    page = (run.site / "index.html").read_text()
+    # The former address, .../about-us/policies/copyright, gives a 404.
+    assert 'href="https://ec.europa.eu/eurostat/help/copyright-notice"' in page
+
+
 def test_non_regional_units_are_excluded(run):
     with duckdb.connect(str(run.warehouse), read_only=True) as con:
         leaked = con.execute(

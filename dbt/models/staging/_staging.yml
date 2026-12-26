@@ -90,27 +90,47 @@ models:
     description: Eurostat GEO codelist with English labels.
     columns:
       - name: geo
+        description: Eurostat GEO code.
         data_tests: [unique, not_null]
       - name: geo_label
+        description: English label of the code.
 
   - name: stg_eurostat__obs_flags
     description: Eurostat OBS_FLAG codelist with English meanings.
     columns:
       - name: obs_flag
+        description: Eurostat observation status flag, single or combined.
         data_tests: [unique, not_null]
       - name: flag_meaning
+        description: English meaning of the flag.
 
   - name: stg_gisco__nuts2
     description: NUTS 2024 level-2 regions available in the GISCO geometry file.
     columns:
       - name: nuts_id
+        description: NUTS 2024 level-2 code.
         data_tests: [unique, not_null]
+      - name: country_code
+        description: Two-letter country code.
+      - name: name_latn
+        description: Region name in Latin script.
 
   - name: stg_config__indicators
     description: Indicator metadata, plausibility ranges and dashboard settings.
     columns:
       - name: indicator_id
+        description: Indicator identifier from config/datasets.yml.
         data_tests: [unique, not_null]
+      - name: dataset_code
+        description: Code of the Eurostat dataset.
+      - name: label
+        description: Indicator name shown in the outputs.
+      - name: unit
+        description: Unit of measure shown in the outputs.
+      - name: valid_min
+        description: Lowest plausible value; a lower one fails the build.
+      - name: valid_max
+        description: Highest plausible value; a higher one fails the build.
       - name: on_dashboard
         description: False for indicators kept in the pipeline but not shown on the dashboard.
         data_tests: [not_null]
