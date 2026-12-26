@@ -12,7 +12,9 @@ from pathlib import Path
 
 import duckdb
 import pandas as pd
+import yaml
 
+DBT_PROJECT = Path(__file__).resolve().parents[2] / "dbt" / "dbt_project.yml"
 DATABROWSER_URL = "https://ec.europa.eu/eurostat/databrowser/view/{code}/default/table?lang=en"
 
 
@@ -26,6 +28,22 @@ def _markdown_table(frame: pd.DataFrame) -> str:
         for row in frame.itertuples(index=False)
     ]
     return "\n".join([header, divider, *rows]) + "\n"
+
+
+def _review_thresholds() -> pd.DataFrame:
+    """Year-on-year review thresholds, as the dbt test reads them."""
+    project = yaml.safe_load(DBT_PROJECT.read_text(encoding="utf-8"))
+    thresholds = project["vars"]["year_on_year_review_thresholds"]
+    return pd.DataFrame(
+        {
+            "indicator_id": list(thresholds),
+            # The unemployment rate is reviewed in percentage points, the others as a share.
+            "threshold": [
+                f"±{value:g} pp" if indicator == "unemployment_rate" else f"±{100 * value:g} %"
+                for indicator, value in thresholds.items()
+            ],
+        }
+    )
 
 
 def _test_results(run_results_path: Path) -> pd.DataFrame:
@@ -294,10 +312,12 @@ def build_report(warehouse: Path, run_results_path: Path) -> str:
         _markdown_table(nuts_versions),
         "## 5. Plausibility review",
         "",
-        "Year-on-year changes above the review thresholds (population and population density "
-        "±5 %, GDP per inhabitant ±25 %, GDP index (EU27 = 100) ±15 %, unemployment "
-        "±5 percentage points). A flag `b` marks a break in series declared by Eurostat; "
-        "unflagged rows should be checked against the source metadata.",
+        "Year-on-year changes above the review threshold of each indicator (pp: percentage "
+        "points):",
+        "",
+        _markdown_table(_review_thresholds()),
+        "A flag `b` marks a break in series declared by Eurostat; unflagged rows should be "
+        "checked against the source metadata.",
         "",
         _markdown_table(plausibility),
         "Other adjustments and statistical differences of the emissions bridge, as a share of "

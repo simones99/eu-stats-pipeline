@@ -1,6 +1,6 @@
 -- Plausibility (warning): year-on-year changes large enough to deserve a manual check.
--- Thresholds: population and population density +/-5 %, GDP per inhabitant +/-25 %, GDP index
--- (EU27 = 100) +/-15 %, unemployment +/-5 percentage points. They are set in dbt_project.yml.
+-- The threshold of each indicator is set in dbt_project.yml: a relative change, or percentage
+-- points for the unemployment rate.
 -- Rows flagged as a break in series are reported too, with the flag, so the reviewer can tell
 -- an expected methodological break from a possible data error.
 {{ config(severity = 'warn') }}
