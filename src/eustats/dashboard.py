@@ -591,7 +591,7 @@ cdn.plot.ly. All their values are in the tables below.</p>
 <footer>
 <p>Data retrieved on {retrieved_on} from the Eurostat SDMX API. Data: © European Union
 (Eurostat), reused under the
-<a href="https://ec.europa.eu/eurostat/about-us/policies/copyright">Eurostat copyright notice</a>.
+<a href="https://ec.europa.eu/eurostat/help/copyright-notice">Eurostat copyright notice</a>.
 NUTS 2024 boundaries: © EuroGeographics for the administrative boundaries, distributed by
 <a href="https://ec.europa.eu/eurostat/web/gisco">GISCO</a>.</p>
 <p>Code, <a href="quality-report.html">quality report</a>,

@@ -24,7 +24,7 @@ The index (EU27 = 100) and the density are the series Eurostat publishes, not va
 2. **Raw layer.** Files are loaded into DuckDB unchanged, every column as text (`raw` schema).
 3. **Staging.** dbt views type the columns, parse Eurostat's last-update timestamp and split combined status flags (for example `bep`) into separate booleans: break, estimated, provisional and low reliability.
 4. **Marts.**
-   - `dim_geo` classifies each code by level. It marks units that are not territorial regions: extra-regio codes ending in `Z`/`ZZ`, and "not regionalised" codes ending in `X`/`XX`, which Eurostat publishes with value 0. It also records whether a code exists in NUTS 2024.
+   - `dim_geo` classifies each code by level. It marks units that are not territorial regions: extra-regio codes ending in `Z`/`ZZ`, and "not regionalised" codes ending in `X`/`XX`, which hold zeros for the Member States. It also records whether a code exists in NUTS 2024.
    - `fct_indicator_values` keeps the EU27 scope and drops non-regional units and NUTS 3 regions.
    - `mart_nuts2_latest` keeps the latest value per NUTS 2024 region, for mapping.
    - `mart_emissions_bridge` puts the emissions bridge on one row per country and year. It is separate from the fact table because its grain is different (twelve items per country and year) and so is its scope (countries outside the EU27, no regions).
@@ -88,7 +88,7 @@ The script runs on [vtlengine](https://pypi.org/project/vtlengine/), which is li
 
 ## Findings worth knowing
 
-- **Mixed NUTS versions.** The regional datasets carry codes from more than one NUTS version for the same country. For example, the Netherlands and Portugal have NUTS 2021 regions (`NL33`, `PT17`) next to their NUTS 2024 successors. Summing every 4-character code double counts the population, by up to 56 % for Portugal. The coherence check therefore sums NUTS 2024 regions only. The older codes stay in the fact table, flagged by `in_gisco_nuts2024 = false`.
+- **Mixed NUTS versions.** The regional datasets carry codes from more than one NUTS version for the same country. For example, the Netherlands and Portugal have NUTS 2021 regions (`NL33`, `PT17`) next to their NUTS 2024 successors. Summing every 4-character code double counts the population, by up to 56 % for Portugal and, in 2015 and 2016, by 68 % for Croatia. The coherence check therefore sums NUTS 2024 regions only. The older codes stay in the fact table, flagged by `in_gisco_nuts2024 = false`.
 - **Non-regional units.** `FRXX` and `HUXX` ("not regionalised") hold zeros. They are not regions and are excluded, like extra-regio units.
 - **NUTS 3 rows.** The density dataset (`demo_r_d3dens`) also delivers NUTS 3 regions, and the SDMX key cannot select a NUTS level. `dim_geo` classifies them as `nuts3` and the fact table leaves them out, so the scope stays the same for every indicator.
 - **Series breaks.** Poland's regional population shows changes of about 5 % between 2020 and 2021, flagged `b` by Eurostat. This is consistent with the 2021 census revision. These rows appear in the plausibility review with their flag, so an expected break can be told apart from a possible error.
@@ -107,6 +107,6 @@ The script runs on [vtlengine](https://pypi.org/project/vtlengine/), which is li
 
 ## Sources and reuse
 
-- Eurostat data: © European Union, reused under the [Eurostat copyright notice](https://ec.europa.eu/eurostat/about-us/policies/copyright) (Commission Decision 2011/833/EU).
+- Eurostat data: © European Union, reused under the [Eurostat copyright notice](https://ec.europa.eu/eurostat/help/copyright-notice) (Commission Decision 2011/833/EU).
 - NUTS boundaries: © EuroGeographics for the administrative boundaries, distributed by [GISCO](https://ec.europa.eu/eurostat/web/gisco).
 - The sample files in `tests/fixtures/` are an unmodified subset of the same public data (Italy, the Netherlands, Portugal and Poland; for the emissions bridge every country from 2008, with the LULUCF memo items for Italy only).
