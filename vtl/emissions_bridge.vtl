@@ -2,6 +2,10 @@
    (Eurostat env_ac_aibrid_r2), written in VTL 2.1.
 
    Input dataset  EMISSIONS_BRIDGE  identifiers GEO, TIME_PERIOD, INDIC_ENV; measure OBS_VALUE
+   Input dataset  EXPECTED_CELLS    same identifiers; measure EXPECTED, always 1. One row for
+                                    each cell that must be published: every bridge item, for
+                                    the EU27 and each Member State, from the first complete
+                                    year to the latest year in the table
    Input scalars  tolerance         thousand tonnes
                   jump_pp           percentage points of the inventory total
 
@@ -41,3 +45,8 @@ inventory := EMISSIONS_BRIDGE [sub INDIC_ENV = "AEMIS_TER"];
 adjustments_pct := 100 * adjustments / inventory;
 change_pp := adjustments_pct - timeshift(adjustments_pct, 1);
 adjustment_jumps <- change_pp [filter abs(OBS_VALUE) > jump_pp];
+
+/* Completeness: the left join keeps every expected cell, with no value where the bridge has
+   no row for it or a row without a value. */
+expected_and_published := left_join(EXPECTED_CELLS, EMISSIONS_BRIDGE);
+completeness <- expected_and_published [filter isnull(OBS_VALUE)] [keep EXPECTED];

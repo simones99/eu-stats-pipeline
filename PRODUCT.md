@@ -20,7 +20,7 @@ It succeeds when the reader can trust a figure for good reasons: from any chart 
 
 ## Positioning
 
-The checks are part of what is shown, not a hidden step. Every raw file is recorded with its URL, retrieval time and checksum. Every rule has a documented severity, and a justified tolerance or threshold where it needs one. What the source metadata does not settle is stated as such. Three rules on the emissions bridge exist in both SQL and VTL, and are checked against each other.
+The checks are part of what is shown, not a hidden step. Every raw file is recorded with its URL, retrieval time and checksum. Every rule has a documented severity, and a justified tolerance or threshold where it needs one. What the source metadata does not settle is stated as such. The four rules on the emissions bridge exist in both SQL and VTL, and are checked against each other.
 
 ## Operating Context
 

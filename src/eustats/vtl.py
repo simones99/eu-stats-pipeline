@@ -1,7 +1,7 @@
 """Run the emissions bridge rules written in VTL and compare them with the SQL ones.
 
 VTL (Validation and Transformation Language) is the SDMX language for validation rules. The
-script in vtl/ states three of the four bridge rules; this module runs it with vtlengine on
+script in vtl/ states the four bridge rules; this module runs it with vtlengine on
 the staging table dbt built, and checks that it flags the same cells as the dbt tests.
 
 vtlengine is licensed under AGPL-3.0 and this project under MIT, so it is an optional extra:
@@ -10,6 +10,7 @@ it is imported here only, when the check is asked for.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -20,40 +21,50 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "vtl" / "emissions_bridge.vtl"
 DBT_PROJECT = ROOT / "dbt" / "dbt_project.yml"
+BRIDGE_ITEMS_MACRO = ROOT / "dbt" / "macros" / "emissions_bridge_columns.sql"
 
+_CELL_IDENTIFIERS = [
+    {"name": "GEO", "type": "String", "role": "Identifier", "nullable": False},
+    {"name": "TIME_PERIOD", "type": "Time_Period", "role": "Identifier", "nullable": False},
+    {"name": "INDIC_ENV", "type": "String", "role": "Identifier", "nullable": False},
+]
 DATA_STRUCTURES = {
     "datasets": [
         {
             "name": "EMISSIONS_BRIDGE",
             "DataStructure": [
-                {"name": "GEO", "type": "String", "role": "Identifier", "nullable": False},
-                {
-                    "name": "TIME_PERIOD",
-                    "type": "Time_Period",
-                    "role": "Identifier",
-                    "nullable": False,
-                },
-                {"name": "INDIC_ENV", "type": "String", "role": "Identifier", "nullable": False},
+                *_CELL_IDENTIFIERS,
                 {"name": "OBS_VALUE", "type": "Number", "role": "Measure", "nullable": True},
             ],
-        }
+        },
+        {
+            "name": "EXPECTED_CELLS",
+            "DataStructure": [
+                *_CELL_IDENTIFIERS,
+                {"name": "EXPECTED", "type": "Number", "role": "Measure", "nullable": True},
+            ],
+        },
     ],
     "scalars": [{"name": "tolerance", "type": "Number"}, {"name": "jump_pp", "type": "Number"}],
 }
 
 # The same finding in both languages. The VTL imbalance is left minus right side of the rule,
-# the opposite sign of the difference stored by the SQL tests.
+# the opposite sign of the difference stored by the SQL tests. A missing cell has no size: it
+# counts 1 in both.
 SQL_FINDINGS = {
     "identity": "select geo, time_period, 'AEMIS_TER', -residual "
     "from quality.assert_emissions_bridge_identity",
     "sub_items": "select geo, time_period, parent_item, -difference "
     "from quality.assert_emissions_bridge_sub_items_add_up",
+    "completeness": "select geo, time_period, bridge_item, 1 "
+    "from quality.assert_emissions_bridge_is_complete",
     "adjustment_jumps": "select geo, time_period, change_pp "
     "from quality.assert_no_emissions_adjustment_jumps",
 }
 VTL_COLUMNS = {
     "identity": ["GEO", "TIME_PERIOD", "INDIC_ENV", "imbalance"],
     "sub_items": ["GEO", "TIME_PERIOD", "INDIC_ENV", "imbalance"],
+    "completeness": ["GEO", "TIME_PERIOD", "INDIC_ENV", "EXPECTED"],
     "adjustment_jumps": ["GEO", "TIME_PERIOD", "OBS_VALUE"],
 }
 
@@ -97,7 +108,31 @@ def _findings(rows: pd.DataFrame) -> Findings:
     }
 
 
-def _run_script(bridge: pd.DataFrame) -> dict[str, Findings]:
+def _dbt_vars() -> dict:
+    """Thresholds and the first complete year, shared with the SQL rules."""
+    return yaml.safe_load(DBT_PROJECT.read_text(encoding="utf-8"))["vars"]
+
+
+def expected_cells(con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
+    """Cells the completeness rule expects, from the sources the SQL rule reads.
+
+    Every bridge item, for the EU27 and each Member State, from the first complete year to
+    the latest year in the table.
+    """
+    items = re.findall(r"'([A-Z0-9_]+)'\s*:", BRIDGE_ITEMS_MACRO.read_text(encoding="utf-8"))
+    return con.execute(
+        'select geo as "GEO", cast(time_period as varchar) as "TIME_PERIOD", '
+        'item as "INDIC_ENV", 1 as "EXPECTED" '
+        "from (select country_code as geo from reference.eu27_countries "
+        "      union all select 'EU27_2020'), "
+        "     (select unnest(generate_series(?, (select max(time_period) "
+        "      from marts.mart_emissions_bridge))) as time_period), "
+        "     (select unnest(?) as item)",
+        [_dbt_vars()["emissions_bridge_complete_from"], items],
+    ).df()
+
+
+def _run_script(bridge: pd.DataFrame, expected: pd.DataFrame) -> dict[str, Findings]:
     try:
         import vtlengine
     except ImportError as error:
@@ -106,11 +141,11 @@ def _run_script(bridge: pd.DataFrame) -> dict[str, Findings]:
             "Install it with: pip install -e '.[vtl]'"
         ) from error
 
-    thresholds = yaml.safe_load(DBT_PROJECT.read_text(encoding="utf-8"))["vars"]
+    thresholds = _dbt_vars()
     results = vtlengine.run(
         SCRIPT,
         DATA_STRUCTURES,
-        {"EMISSIONS_BRIDGE": bridge},
+        {"EMISSIONS_BRIDGE": bridge, "EXPECTED_CELLS": expected},
         scalar_values={
             "tolerance": thresholds["emissions_bridge_tolerance"],
             "jump_pp": thresholds["emissions_adjustment_jump_pp"],
@@ -127,6 +162,7 @@ def compare_with_sql(warehouse: Path) -> list[RuleComparison]:
             'bridge_item as "INDIC_ENV", obs_value as "OBS_VALUE" '
             "from staging.stg_eurostat__emissions_bridge"
         ).df()
+        expected = expected_cells(con)
         sql = {name: _findings(con.execute(q).df()) for name, q in SQL_FINDINGS.items()}
-    vtl = _run_script(bridge)
+    vtl = _run_script(bridge, expected)
     return [RuleComparison(name, sql[name], vtl[name]) for name in SQL_FINDINGS]
