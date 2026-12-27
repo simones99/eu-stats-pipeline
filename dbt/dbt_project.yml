@@ -27,8 +27,10 @@ vars:
     gdp_pps_per_inhabitant: 0.25
     gdp_pps_pct_eu27: 0.15
     unemployment_rate: 5
-  # Tolerance for the regional-to-national population coherence check.
-  population_coherence_tolerance: 0.005
+  # Regional-to-national population coherence, as a share of the national total. Populations are
+  # whole numbers of persons: rounding alone explains less than 0.000003, and the smallest
+  # NUTS 2 region is 0.0017 of its country.
+  population_coherence_tolerance: 0.00001
   # Emissions bridge, in thousand tonnes: values are published with five decimals, so rounding
   # alone explains differences up to 0.000025. The tolerance is one tonne.
   emissions_bridge_tolerance: 0.001
