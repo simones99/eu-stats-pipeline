@@ -43,6 +43,8 @@ eustats run --offline    # same pipeline on the sample files in tests/fixtures
 
 Individual steps: `eustats ingest | load | build | report`. Use `--out DIR` to write the outputs somewhere other than the repository.
 
+`python -m eustats.review_study` compares the year-on-year review with the Hidiroglou-Berthelot method on the last build, by planting errors in a copy of the data ([results](docs/methodology.md#testing-the-year-on-year-review)).
+
 The VTL version of the emissions rules needs an optional package:
 
 ```bash
