@@ -128,7 +128,49 @@ def test_report_states_the_review_threshold_of_every_reviewed_indicator(run):
     section = report.split("## 5. Plausibility review")[1]
     assert "| population | ±5 % |" in section
     assert "| gdp_pps_per_inhabitant | ±25 % |" in section
-    assert "| unemployment_rate | ±5 pp |" in section
+    assert "| unemployment_rate | ±5 pp or ±56 % |" in section
+
+
+def test_report_lists_a_low_unemployment_rate_that_changes_by_more_than_half(run):
+    report = (run.docs / "quality-report.md").read_text()
+    # Lubelskie, 3.3 to 5.3 %: only 2 points. Podlaskie rose from 2.6 to 3.8, by 46 %.
+    assert "| unemployment_rate | PL81 | 2024-2025 | 3.3 | 5.3 | +2.0 pp (+60.6 %) |  |" in report
+    assert "| unemployment_rate | PL62 |" not in report
+
+
+def test_an_unemployment_rate_exactly_at_a_review_threshold_is_not_listed(run_with):
+    edits = {
+        # Exactly 5.0 points, in binary a little more, and exactly 56 %.
+        ("ITF3", 2024): "16.6",
+        ("ITF3", 2025): "11.6",
+        ("ITH1", 2024): "2.5",
+        ("ITH1", 2025): "3.9",
+        # 5.1 points, and a decimal point moved by one place in a low rate.
+        ("ITF6", 2024): "15.9",
+        ("ITF6", 2025): "10.8",
+        ("ITC4", 2025): "0.3",
+    }
+    code, paths = run_with(
+        {(geo, "PC", year): value for (geo, year), value in edits.items()},
+        table="unemployment_rate",
+    )
+    assert code == 0
+    with duckdb.connect(str(paths.warehouse), read_only=True) as con:
+        listed = con.execute(
+            "select geo, time_period from quality.assert_no_extreme_year_on_year_changes "
+            "where indicator_id = 'unemployment_rate' order by geo"
+        ).fetchall()
+    assert listed == [("ITC4", 2025), ("ITF6", 2025), ("PL81", 2025)]
+
+
+def test_a_relative_change_exactly_at_the_review_threshold_is_not_listed(run_with):
+    # In binary 105 / 100 - 1 is a little more than 0.05.
+    edits = {("ITC2", "PER_KM2", 2023): "100.0", ("ITC2", "PER_KM2", 2024): "105.0"}
+    code, paths = run_with(edits, table="population_density")
+    assert code == 0
+    report = (paths.docs / "quality-report.md").read_text()
+    assert "| population_density | ITC2 | 2022-2023 | 38." in report
+    assert "| population_density | ITC2 | 2023-2024 |" not in report
 
 
 def test_new_indicators_reach_the_regional_mart(run):

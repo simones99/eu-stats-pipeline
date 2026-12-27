@@ -47,6 +47,8 @@ class Series:
     values: np.ndarray
     relative: bool
     threshold: float
+    # A second threshold, on the relative change, for an indicator reviewed in points.
+    relative_threshold: float | None = None
 
 
 def read_series(warehouse: Path) -> list[Series]:
@@ -74,18 +76,37 @@ def read_series(warehouse: Path) -> list[Series]:
                 levels=table.index.get_level_values("geo_level").to_numpy(),
                 years=tuple(table.columns),
                 values=table.to_numpy(dtype=float),
-                # The unemployment rate is reviewed in percentage points.
+                # The unemployment rate is reviewed in percentage points and as a share.
                 relative=indicator != "unemployment_rate",
                 threshold=threshold,
+                relative_threshold=project["vars"]["unemployment_relative_review_threshold"]
+                if indicator == "unemployment_rate"
+                else None,
             )
         )
     return series
 
 
 def fixed_scores(values: np.ndarray, relative: bool = True) -> np.ndarray:
-    """Size of each year-on-year change, as a share or in the unit of the indicator."""
+    """Size of each year-on-year change, as a share or in the unit of the indicator.
+
+    Rounded like in the dbt test, so that a change exactly at a threshold is not above it.
+    """
     previous, current = values[..., :-1], values[..., 1:]
-    return np.abs(current / previous - 1 if relative else current - previous)
+    return np.abs(current / previous - 1 if relative else current - previous).round(9)
+
+
+def review_scores(values: np.ndarray, series: Series) -> np.ndarray:
+    """Size of each change for the review in use, which flags the scores above the threshold.
+
+    With two thresholds the relative change is converted to the unit of the first one, so that
+    a change reaches both at the same score.
+    """
+    scores = fixed_scores(values, series.relative)
+    if series.relative_threshold is None:
+        return scores
+    share = fixed_scores(values) * series.threshold / series.relative_threshold
+    return np.maximum(scores, share.round(9))
 
 
 def hb_scores(
@@ -210,10 +231,13 @@ def rules_for(series: Series, rows: int | None = None) -> dict[str, tuple[Scores
     def defined(scores: Scores) -> Scores:
         return lambda values: np.where(undefined, np.nan, scores(values))
 
-    fixed = defined(lambda values: fixed_scores(values, series.relative))
+    fixed = defined(lambda values: review_scores(values, series))
     candidates = {"fixed threshold": fixed}
-    if not series.relative:
-        candidates["fixed threshold, relative"] = defined(fixed_scores)
+    if series.relative_threshold is not None:
+        candidates["fixed threshold, points only"] = defined(
+            lambda values: fixed_scores(values, relative=False)
+        )
+        candidates["fixed threshold, relative only"] = defined(fixed_scores)
     candidates["HB, U = 0"] = defined(lambda values: hb_scores(values, u=0))
     candidates["HB, U = 0, P10-P90"] = defined(lambda values: hb_scores(values, u=0, tail=0.1))
     candidates["HB, U = 0.5"] = defined(lambda values: hb_scores(values, u=0.5))
@@ -256,9 +280,9 @@ def detection_table(series: Series, rows: int | None = None) -> pd.DataFrame:
 
 
 def rows_to_match(series: Series) -> pd.DataFrame:
-    """Rows to review with which a relative threshold finds as many errors as each HB rule."""
+    """Rows to review with which the fixed threshold finds as many errors as each HB rule."""
     rules = rules_for(series)
-    name = "fixed threshold" if series.relative else "fixed threshold, relative"
+    name = "fixed threshold"
     threshold = rules.pop(name)[0]
     scores = threshold(series.values)
     errors = plant_errors(series, np.random.default_rng(SEED))
@@ -357,7 +381,7 @@ def main(argv: list[str] | None = None) -> int:
             ("Rows to review at the usual values of C, U = 0.5, every year", usual_cutoffs(series)),
             ("Errors found (%), as many rows to review as now", detection_table(series)),
             ("Errors found (%), 100 rows to review", detection_table(series, rows=100)),
-            ("Rows a relative threshold needs to find as many as HB", rows_to_match(series)),
+            ("Rows the fixed threshold needs to find as many as HB", rows_to_match(series)),
             ("Swapped digits and shifted rows found (%) by year", found_by_year(series)),
             ("The same by level of the indicator", found_by_level(series)),
             ("Rows to review by year", rows_by_year(series)),

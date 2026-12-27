@@ -1,6 +1,6 @@
 # Data quality report
 
-Generated 2026-12-26 16:29 UTC by `eustats report`. Structure follows the quality dimensions of the European Statistical System (ESS).
+Generated 2026-12-27 15:16 UTC by `eustats report`. Structure follows the quality dimensions of the European Statistical System (ESS).
 
 **Validation summary:** 42 checks, 0 failed, 4 warnings for manual review.
 
@@ -74,7 +74,7 @@ Validation checks (dbt tests):
 |---|---|---|
 | assert_emissions_bridge_is_complete | warn | 9 |
 | assert_no_emissions_adjustment_jumps | warn | 20 |
-| assert_no_extreme_year_on_year_changes | warn | 70 |
+| assert_no_extreme_year_on_year_changes | warn | 78 |
 | assert_nuts2_codes_in_gisco_2024 | warn | 5 |
 | accepted_values_dim_geo_geo_level__eu_aggregate__country__nuts1__nuts2__nuts3__other_aggregate | pass | 0 |
 | assert_emissions_bridge_identity | pass | 0 |
@@ -158,7 +158,7 @@ Year-on-year changes above the review threshold of each indicator (pp: percentag
 | population_density | ±5 % |
 | gdp_pps_per_inhabitant | ±25 % |
 | gdp_pps_pct_eu27 | ±15 % |
-| unemployment_rate | ±5 pp |
+| unemployment_rate | ±5 pp or ±56 % |
 
 A flag `b` marks a break in series declared by Eurostat; unflagged rows should be checked against the source metadata.
 
@@ -225,15 +225,23 @@ A flag `b` marks a break in series declared by Eurostat; unflagged rows should b
 | population_density | RO22 | 2017-2018 | 78.1 | 71.6 | -8.3 % |  |
 | population_density | RO42 | 2021-2022 | 55.4 | 52.4 | -5.4 % | e |
 | population_density | SK01 | 2021-2022 | 333.2 | 359.2 | +7.8 % |  |
-| unemployment_rate | EL4 | 2021-2022 | 16.6 | 11.6 | -5.0 pp |  |
-| unemployment_rate | EL42 | 2021-2022 | 18.8 | 10.7 | -8.1 pp |  |
-| unemployment_rate | EL43 | 2019-2020 | 11.7 | 17.3 | +5.6 pp |  |
-| unemployment_rate | EL62 | 2024-2025 | 16.2 | 9.0 | -7.2 pp |  |
-| unemployment_rate | ES63 | 2017-2018 | 22.4 | 29.0 | +6.6 pp |  |
-| unemployment_rate | ES63 | 2020-2021 | 24.5 | 30.8 | +6.3 pp | bd |
-| unemployment_rate | ES7 | 2021-2022 | 23.5 | 17.6 | -5.9 pp | d |
-| unemployment_rate | ES70 | 2021-2022 | 23.5 | 17.6 | -5.9 pp | d |
-| unemployment_rate | FRY5 | 2017-2018 | 29.6 | 35.1 | +5.5 pp |  |
+| unemployment_rate | BG41 | 2019-2020 | 2.2 | 3.5 | +1.3 pp (+59.1 %) |  |
+| unemployment_rate | CZ01 | 2019-2020 | 1.3 | 2.3 | +1.0 pp (+76.9 %) |  |
+| unemployment_rate | DE25 | 2019-2020 | 2.1 | 3.8 | +1.7 pp (+81.0 %) | bu |
+| unemployment_rate | DE72 | 2019-2020 | 3.3 | 5.2 | +1.9 pp (+57.6 %) | bu |
+| unemployment_rate | DE73 | 2024-2025 | 2.2 | 3.6 | +1.4 pp (+63.6 %) | u |
+| unemployment_rate | EL42 | 2021-2022 | 18.8 | 10.7 | -8.1 pp (-43.1 %) |  |
+| unemployment_rate | EL43 | 2019-2020 | 11.7 | 17.3 | +5.6 pp (+47.9 %) |  |
+| unemployment_rate | EL62 | 2024-2025 | 16.2 | 9.0 | -7.2 pp (-44.4 %) |  |
+| unemployment_rate | ES63 | 2017-2018 | 22.4 | 29.0 | +6.6 pp (+29.5 %) |  |
+| unemployment_rate | ES63 | 2020-2021 | 24.5 | 30.8 | +6.3 pp (+25.7 %) | bd |
+| unemployment_rate | ES7 | 2021-2022 | 23.5 | 17.6 | -5.9 pp (-25.1 %) | d |
+| unemployment_rate | ES70 | 2021-2022 | 23.5 | 17.6 | -5.9 pp (-25.1 %) | d |
+| unemployment_rate | FRY5 | 2017-2018 | 29.6 | 35.1 | +5.5 pp (+18.6 %) |  |
+| unemployment_rate | PL81 | 2024-2025 | 3.3 | 5.3 | +2.0 pp (+60.6 %) |  |
+| unemployment_rate | RO21 | 2020-2021 | 3.0 | 6.8 | +3.8 pp (+126.7 %) | b |
+| unemployment_rate | RO32 | 2019-2020 | 2.5 | 4.7 | +2.2 pp (+88.0 %) |  |
+| unemployment_rate | RO41 | 2020-2021 | 5.0 | 9.2 | +4.2 pp (+84.0 %) | b |
 
 Other adjustments and statistical differences of the emissions bridge, as a share of the inventory total: changes above 2 percentage points between consecutive years.
 

@@ -27,6 +27,9 @@ vars:
     gdp_pps_per_inhabitant: 0.25
     gdp_pps_pct_eu27: 0.15
     unemployment_rate: 5
+  # The unemployment rate is also reviewed above this share of the previous value: 5 points
+  # are out of reach for a low rate, even with the decimal point in the wrong place.
+  unemployment_relative_review_threshold: 0.56
   # Regional-to-national population coherence, as a share of the national total. Populations are
   # whole numbers of persons: rounding alone explains less than 0.000003, and the smallest
   # NUTS 2 region is 0.0017 of its country.

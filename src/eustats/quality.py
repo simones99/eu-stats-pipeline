@@ -34,12 +34,15 @@ def _review_thresholds() -> pd.DataFrame:
     """Year-on-year review thresholds, as the dbt test reads them."""
     project = yaml.safe_load(DBT_PROJECT.read_text(encoding="utf-8"))
     thresholds = project["vars"]["year_on_year_review_thresholds"]
+    unemployment_share = project["vars"]["unemployment_relative_review_threshold"]
     return pd.DataFrame(
         {
             "indicator_id": list(thresholds),
-            # The unemployment rate is reviewed in percentage points, the others as a share.
+            # The unemployment rate is reviewed in percentage points too, the others as a share.
             "threshold": [
-                f"±{value:g} pp" if indicator == "unemployment_rate" else f"±{100 * value:g} %"
+                f"±{value:g} pp or ±{100 * unemployment_share:g} %"
+                if indicator == "unemployment_rate"
+                else f"±{100 * value:g} %"
                 for indicator, value in thresholds.items()
             ],
         }
@@ -165,7 +168,7 @@ def build_report(warehouse: Path, run_results_path: Path) -> str:
             select indicator_id, geo, previous_period || '-' || time_period as years,
                    previous_value, obs_value,
                    case when indicator_id = 'unemployment_rate'
-                        then printf('%+.1f pp', change)
+                        then printf('%+.1f pp (%+.1f %%)', change, 100 * relative_change)
                         else printf('%+.1f %%', 100 * change) end as change,
                    coalesce(obs_flag, '') as flag
             from quality.assert_no_extreme_year_on_year_changes
