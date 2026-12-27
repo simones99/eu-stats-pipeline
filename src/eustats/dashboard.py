@@ -18,6 +18,9 @@ REPOSITORY_URL = "https://github.com/simones99/eu-stats-pipeline"
 DATABROWSER_URL = "https://ec.europa.eu/eurostat/databrowser/view/{code}/default/table"
 SEQUENTIAL_SCALE = "Viridis"
 DIVERGING_SCALE = "BrBG"
+# Continental Europe, as (south, north) and (west, east) in degrees.
+MAP_LATITUDES = (34, 71)
+MAP_LONGITUDES = (-12, 35)
 
 EU_AGGREGATE = "EU27_2020"
 # Lines of the time-series charts as (colour, marker), in legend order. A style belongs to a
@@ -68,6 +71,12 @@ def map_colours(values: pd.Series, midpoint: float | None) -> tuple[str, tuple[f
         return SEQUENTIAL_SCALE, (low, high)
     half_width = max(midpoint - low, high - midpoint)
     return DIVERGING_SCALE, (midpoint - half_width, midpoint + half_width)
+
+
+def mercator_middle(south: float, north: float) -> float:
+    """Latitude halfway between two others on a Mercator map, north of their average."""
+    heights = [math.asinh(math.tan(math.radians(latitude))) for latitude in (south, north)]
+    return math.degrees(math.atan(math.sinh(sum(heights) / 2)))
 
 
 def log_ticks(low: float, high: float) -> list[float]:
@@ -423,12 +432,14 @@ def build_dashboard(warehouse: Path, geojson_path: Path) -> str:
                 colorbar_tickvals=[math.log10(tick) for tick in ticks],
                 colorbar_ticktext=[f"{tick:,}" for tick in ticks],
             )
-        # Frame continental Europe; outermost regions stay in the data but off-screen.
+        # Frame continental Europe; outermost regions stay in the data but off-screen. Plotly
+        # centres the map on the average latitude: that is too far south and cuts Lapland off.
         figure_map.update_geos(
             visible=False,
             projection_type="mercator",
-            lataxis_range=[34, 71],
-            lonaxis_range=[-12, 35],
+            lataxis_range=MAP_LATITUDES,
+            lonaxis_range=MAP_LONGITUDES,
+            center_lat=mercator_middle(*MAP_LATITUDES),
         )
         figure_map.update_layout(margin={"l": 0, "r": 0, "t": 0, "b": 0}, height=520)
 
