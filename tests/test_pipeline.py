@@ -16,6 +16,8 @@ import pytest
 
 from eustats.dashboard import bridge_section
 
+POPULATION_ITC2_2020 = 125_034  # Valle d'Aosta, in tests/fixtures/population.csv
+
 
 def test_all_outputs_are_written(run):
     for path in (
@@ -80,6 +82,29 @@ def test_report_lists_coherence_result_and_census_break(run):
     assert "0 failed" in report
     assert "All countries and years are within tolerance." in report
     assert "| population | PL91 | 2020-2021 |" in report
+
+
+def coherence_failures(paths):
+    with duckdb.connect(str(paths.warehouse), read_only=True) as con:
+        return con.execute(
+            "select country_code, time_period, regional_sum - national_total "
+            "from quality.assert_regional_population_matches_national"
+        ).fetchall()
+
+
+def test_a_missing_region_stops_the_pipeline_even_when_it_is_small(run_with):
+    # Valle d'Aosta has 0.2 % of the population of Italy.
+    code, paths = run_with({("ITC2", "NR", 2020): None}, table="population")
+    assert code == 1
+    assert coherence_failures(paths) == [("IT", 2020, -POPULATION_ITC2_2020)]
+
+
+def test_a_difference_the_size_of_rounding_does_not_stop_the_pipeline(run_with):
+    # In the live data the regions of Greece add up to 3 persons more than the country in 2018.
+    published = POPULATION_ITC2_2020
+    code, paths = run_with({("ITC2", "NR", 2020): str(published + 3)}, table="population")
+    assert code == 0
+    assert coherence_failures(paths) == []
 
 
 def test_report_lists_density_changes_above_five_percent(run):

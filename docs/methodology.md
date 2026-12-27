@@ -41,7 +41,7 @@ The index (EU27 = 100) and the density are the series Eurostat publishes, not va
 | One row per indicator, geo and year | Structure | error |
 | Codes exist in the Eurostat GEO and OBS_FLAG codelists | Conformity | error |
 | Value within the plausibility range set per indicator | Plausibility | error |
-| Sum of NUTS 2024 level-2 populations equals the national total (±0.5 %) | Coherence | error |
+| Sum of NUTS 2024 level-2 populations equals the national total (±0.001 %) | Coherence | error |
 | Year-on-year change above review threshold (population and population density ±5 %, GDP per inhabitant ±25 %, GDP index ±15 %, unemployment ±5 pp) | Plausibility | warning |
 | NUTS 2 codes with recent data but no NUTS 2024 geometry | Comparability | warning |
 | Emissions bridge: accounts and bridge items give the inventory total (±0.001 thousand tonnes) | Coherence | error |
@@ -89,6 +89,10 @@ The script runs on [vtlengine](https://pypi.org/project/vtlengine/), which is li
 ## Findings worth knowing
 
 - **Mixed NUTS versions.** The regional datasets carry codes from more than one NUTS version for the same country. For example, the Netherlands and Portugal have NUTS 2021 regions (`NL33`, `PT17`) next to their NUTS 2024 successors. Summing every 4-character code double counts the population, by up to 56 % for Portugal and, in 2015 and 2016, by 68 % for Croatia. The coherence check therefore sums NUTS 2024 regions only. The older codes stay in the fact table, flagged by `in_gisco_nuts2024 = false`.
+- **Regional populations add up to the country.** In the data of 26 December 2026 the sum of the NUTS 2024 level-2 regions equals the national total exactly in 296 of 297 cases (27 countries, 2015 to 2025). The exception is Greece in 2018, where the regions give 3 persons more.
+  - *Why the tolerance is ±0.001 %.* It lies between what rounding can explain and the smallest error that matters. Populations are published as whole persons, so rounding every region and the total separately explains at most 0.0003 % of a national total. The smallest region, Ceuta, holds 0.17 % of the population of Spain. The tolerance is 836 persons for Germany and 6 for Malta in 2025.
+  - *Why not the ±0.5 % used before.* It had no stated reason, and it let a whole region go missing: Ceuta, Melilla, Valle d'Aosta, Guyane, Mayotte and Molise each hold less than 0.5 % of their country in 2025.
+  - *Why not zero.* The check is an error and stops the monthly update. The 3 persons of Greece would have stopped every run.
 - **Non-regional units.** `FRXX` and `HUXX` ("not regionalised") hold zeros. They are not regions and are excluded, like extra-regio units.
 - **NUTS 3 rows.** The density dataset (`demo_r_d3dens`) also delivers NUTS 3 regions, and the SDMX key cannot select a NUTS level. `dim_geo` classifies them as `nuts3` and the fact table leaves them out, so the scope stays the same for every indicator.
 - **Series breaks.** Poland's regional population shows changes of about 5 % between 2020 and 2021, flagged `b` by Eurostat. This is consistent with the 2021 census revision. These rows appear in the plausibility review with their flag, so an expected break can be told apart from a possible error.
