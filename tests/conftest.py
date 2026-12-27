@@ -22,9 +22,14 @@ def run_with(tmp_path, monkeypatch):
     """Run the offline pipeline on data edited on purpose, by default the emissions bridge.
 
     `edits` maps (geo, item, year) to a new published value, or to None to drop the row. The
-    item is the bridge item, or the unit for the population.
+    item is the bridge item, or the unit for the other tables.
     """
-    item_columns = {"emissions_bridge": "indic_env", "population": "unit"}
+    item_columns = {
+        "emissions_bridge": "indic_env",
+        "population": "unit",
+        "population_density": "unit",
+        "unemployment_rate": "unit",
+    }
 
     def _run(
         edits: dict[tuple[str, str, int], str | None], table: str = "emissions_bridge"

@@ -77,12 +77,25 @@ def test_the_fixed_rule_of_the_study_flags_the_rows_of_the_dbt_test(run):
     found = {
         (series.indicator_id, series.regions[row], int(series.years[year + 1]))
         for series in study.read_series(run.warehouse)
-        for row, year in np.argwhere(
-            study.fixed_scores(series.values, series.relative) > series.threshold
-        )
+        for row, year in np.argwhere(study.review_scores(series.values, series) > series.threshold)
     }
     assert found == set(flagged)
     assert len(found) > 5
+
+
+def test_an_unemployment_rate_is_reviewed_above_either_limit_and_not_at_it():
+    values = column((16.6, 11.6), (2.5, 3.9), (15.9, 10.8), (3.0, 0.3), (30.0, 34.0))
+    series = in_points(values)
+    flagged = study.review_scores(values, series)[:, 0] > series.threshold
+    assert list(flagged) == [False, False, True, True, False]
+
+
+def test_a_relative_change_exactly_at_the_second_limit_is_not_above_the_first():
+    # In binary 0.49 * 5 / 0.49 is a little more than 5.
+    values = column((10.0, 14.9), (10.0, 15.0))
+    series = synthetic(values, relative=False, threshold=5, relative_threshold=0.49)
+    flagged = study.review_scores(values, series)[:, 0] > series.threshold
+    assert list(flagged) == [False, True]
 
 
 def test_the_cutoff_leaves_the_requested_number_of_rows():
@@ -179,29 +192,39 @@ def test_the_fixed_rule_is_compared_with_the_threshold_in_use():
     assert study.rules_for(synthetic(growing()))["fixed threshold"][1] == 0.05
 
 
-def test_a_threshold_in_points_is_also_compared_as_a_relative_change():
-    points = synthetic(growing(), relative=False, threshold=5)
-    assert list(study.rules_for(points)) == [
+def in_points(values) -> study.Series:
+    """An indicator reviewed above 5 points or above 56 %, like the unemployment rate."""
+    return synthetic(values, relative=False, threshold=5, relative_threshold=0.56)
+
+
+def test_a_review_with_two_limits_is_also_compared_with_each_of_them_alone():
+    assert list(study.rules_for(in_points(growing()))) == [
         "fixed threshold",
-        "fixed threshold, relative",
+        "fixed threshold, points only",
+        "fixed threshold, relative only",
         "HB, U = 0",
         "HB, U = 0, P10-P90",
         "HB, U = 0.5",
     ]
-    assert "fixed threshold, relative" not in study.rules_for(synthetic(growing()))
+    assert len(study.rules_for(synthetic(growing()))) == 4
 
 
 def test_every_rule_scores_the_changes_as_its_name_says():
     values = growing()
-    rules = study.rules_for(synthetic(values, relative=False, threshold=5))
+    points = np.abs(values[:, 1:] - values[:, :-1])
+    share = np.abs(values[:, 1:] / values[:, :-1] - 1)
+    rules = study.rules_for(in_points(values))
     for name, expected in {
-        "fixed threshold": values[:, 1:] - values[:, :-1],
-        "fixed threshold, relative": values[:, 1:] / values[:, :-1] - 1,
+        # In points: 56 % weighs as much as 5 points.
+        "fixed threshold": np.maximum(points, share * 5 / 0.56),
+        "fixed threshold, points only": points,
+        "fixed threshold, relative only": share,
         "HB, U = 0": study.hb_scores(values, u=0),
         "HB, U = 0, P10-P90": study.hb_scores(values, u=0, tail=0.1),
         "HB, U = 0.5": study.hb_scores(values, u=0.5),
     }.items():
-        assert rules[name][0](values) == pytest.approx(np.abs(expected)), name
+        # The changes are rounded to nine decimals.
+        assert rules[name][0](values) == pytest.approx(expected, abs=1e-8), name
 
 
 def test_the_usual_cutoffs_are_counted_with_the_size_weight():

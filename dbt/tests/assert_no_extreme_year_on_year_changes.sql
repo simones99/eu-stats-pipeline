@@ -1,6 +1,8 @@
 -- Plausibility (warning): year-on-year changes large enough to deserve a manual check.
 -- The threshold of each indicator is set in dbt_project.yml: a relative change, or percentage
--- points for the unemployment rate.
+-- points for the unemployment rate, which has a second threshold for the relative change.
+-- Changes are rounded because in binary 16.6 - 11.6 is a little more than 5: a change exactly
+-- at the threshold is not above it.
 -- Rows flagged as a break in series are reported too, with the flag, so the reviewer can tell
 -- an expected methodological break from a possible data error.
 {{ config(severity = 'warn') }}
@@ -18,16 +20,21 @@ with series as (
     where obs_value is not null
 ),
 
+relative_changes as (
+    select *, round(obs_value / previous_value - 1, 9) as relative_change
+    from series
+    where previous_value is not null
+      and time_period = previous_period + 1
+),
+
 changes as (
     select
         *,
         case
-            when indicator_id = 'unemployment_rate' then obs_value - previous_value
-            else obs_value / previous_value - 1
+            when indicator_id = 'unemployment_rate' then round(obs_value - previous_value, 9)
+            else relative_change
         end as change
-    from series
-    where previous_value is not null
-      and time_period = previous_period + 1
+    from relative_changes
 )
 
 select
@@ -38,9 +45,15 @@ select
     previous_value,
     obs_value,
     obs_flag,
-    change
+    change,
+    relative_change
 from changes
 where
+    (
+        indicator_id = 'unemployment_rate'
+        and abs(relative_change) > {{ var('unemployment_relative_review_threshold') }}
+    )
+    or
     {% for indicator, threshold in var('year_on_year_review_thresholds').items() -%}
     (indicator_id = '{{ indicator }}' and abs(change) > {{ threshold }})
     {%- if not loop.last %}
