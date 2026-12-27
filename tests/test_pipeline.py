@@ -7,6 +7,7 @@ and Poland has a declared break in series after the 2021 census.
 
 import html
 import json
+import math
 import re
 import xml.etree.ElementTree as ET
 from urllib.parse import unquote
@@ -179,6 +180,28 @@ def plotly_charts(page: str) -> list[tuple[list, dict, dict]]:
         config, _ = decoder.raw_decode(rest[end:].lstrip(", \n"))
         charts.append((traces, layout, config))
     return charts
+
+
+def test_maps_show_the_member_states_from_cyprus_to_lapland(run):
+    # Latitudes of the southernmost and northernmost NUTS 2 regions outside the outermost ones,
+    # CY00 and FI1D, in the GISCO boundaries. The fixture has no region that far north or south.
+    cyprus, lapland = 34.66, 70.05
+
+    def height(latitude):  # in the Mercator projection
+        return math.log(math.tan(math.radians(45 + latitude / 2)))
+
+    charts = plotly_charts((run.site / "index.html").read_text(encoding="utf-8"))
+    frames = [layout["geo"] for _, layout, _ in charts if "lataxis" in layout.get("geo", {})]
+    assert len(frames) == 3
+    for geo in frames:
+        assert geo["projection"]["type"] == "mercator"
+        south, north = geo["lataxis"]["range"]
+        # Plotly clips the map to the box of this range and puts the centre in the middle of it.
+        # The default centre is the average of the two latitudes.
+        centre = geo["center"].get("lat", (south + north) / 2)
+        for latitude in (cyprus, lapland):
+            above_centre = height(latitude) - height(centre)
+            assert abs(above_centre) / (height(north) - height(south)) < 0.5, latitude
 
 
 def time_series_charts(page: str) -> dict[str, tuple[list, dict, dict]]:
