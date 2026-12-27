@@ -49,6 +49,45 @@ The index (EU27 = 100) and the density are the series Eurostat publishes, not va
 | Emissions bridge: every item published for the EU27 and each Member State since 2008 | Completeness | warning |
 | Emissions bridge: adjustments change by more than 2 percentage points of the inventory total in one year | Plausibility | warning |
 
+## Testing the year-on-year review
+
+The fixed thresholds were chosen from the distribution of the changes, which says how many rows they leave to review and not how many errors they find. The usual method in official statistics for ratios between two periods is the one of [Hidiroglou and Berthelot](https://publications.gc.ca/collections/collection_2016/statcan/12-001/CS12-001-12-1-eng.pdf) (1986, *Survey Methodology* 12(1), pages 73–83), "HB" below. `python -m eustats.review_study` compares the two on the last build. It is a study: no step of the pipeline runs it, and the review in use has not changed.
+
+**The method.** For each region, `r` is the ratio of the current value to the previous one, and `r_M` the median ratio of that pair of years.
+
+```
+s = 1 - r_M / r  if r < r_M,  otherwise  r / r_M - 1       makes rises and falls symmetric
+E = s * max(previous, current) ^ U                         gives weight to large units
+flagged if E < E_M - C * d_Q1  or  E > E_M + C * d_Q3
+d_Q1 = max(E_M - E_Q1, |A * E_M|),  d_Q3 = max(E_Q3 - E_M, |A * E_M|)
+```
+
+`E_M`, `E_Q1` and `E_Q3` are the median and the quartiles of `E` in the same pair of years. The paper allows any `U` from 0 to 1 and suggests `A` = 0.05. It gives no value for `C`, and published applications go from [4](https://search.r-project.org/CRAN/refmans/univOutl/html/HBmethod.html) to [50](http://www.asasrms.org/Proceedings/papers/1999_093.pdf). Here `C` = 4 would leave 123 to 352 rows to review per indicator, and `C` = 20 none for three of the five.
+
+**The test.** Published data has almost no known errors, so the study makes them, in copies of the data. Every value is altered once for each kind of error: two neighbouring digits swapped, the value of the next region in the list, the value of the year before, a decimal point moved by one place. An error is found when a change next to it is flagged. Since `C` is a free choice, the rules are compared at equal effort: `C` is set to leave as many rows to review in the unaltered data as the threshold in use.
+
+Share of errors found in the data of December 2026, digits swapped / row shifted:
+
+| Indicator | Rows to review | Fixed threshold | HB, U = 0 | HB, U = 0.5 |
+|---|---|---|---|---|
+| Population | 11 | 30 % / 96 % | 31 % / 96 % | 31 % / 95 % |
+| Population density (without 2020) | 35 | 70 % / 95 % | 75 % / 97 % | 61 % / 93 % |
+| GDP per inhabitant | 4 | 40 % / 50 % | 45 % / 61 % | 42 % / 55 % |
+| GDP index, EU27 = 100 | 11 | 86 % / 63 % | 88 % / 65 % | 89 % / 65 % |
+| Unemployment rate, threshold in points | 9 | 31 % / 15 % | 61 % / 26 % | 56 % / 22 % |
+| Unemployment rate, relative threshold | 9 | 54 % / 20 % | 61 % / 26 % | 56 % / 22 % |
+
+- **Without the size weight, HB finds somewhat more.** Against a relative threshold it gains up to 7 percentage points on swapped digits and 11 on shifted rows, and almost nothing for the population. With 100 rows to review per indicator the largest gains are 6 and 11 points.
+- **The size weight does not suit these indicators.** `U` was designed for amounts, where a large unit weighs more in the total. A density or an index is not an amount: with `U` = 0.5, 34 of the 35 densities to review are in the densest third of the data, and 10 of the 11 index values in the richest third.
+- **Quartiles by year hide an event that touches a whole year.** The fixed threshold lists 25 density changes in 2022, which led to the finding on population revisions below. That year the quartiles widen: at equal effort HB lists 5 of its rows with `U` = 0 and none with `U` = 0.5.
+- **HB is undefined when most values do not change.** Between 2019 and 2020 so many densities are equal (see the findings) that the quartiles coincide with the median. Every other change is then flagged, whatever the value of `C`. The term with `A` is meant for such cases, but here the median effect is zero, and so is the term. The comparison leaves that pair of years out for every rule.
+- **For the unemployment rate, the unit matters more than the method.** Measuring the change as a share instead of in percentage points gives 23 of the 30 points gained on swapped digits, and half of the gain on shifted rows. The threshold of 5 points also misses 21 % of the misplaced decimal points, all of them low rates divided by ten: a steady rate of 4.0 % published as 0.4 % is not listed. All the other rules find every one. A relative threshold has the opposite weakness: 8 of its 9 rows are in the third with the lowest rates, where a small change is a large share.
+- **No rule finds a value repeated from the year before:** less than 7 % of these errors, for every indicator.
+
+**Conclusion.** The review keeps the fixed thresholds. A reader can check them without computing quartiles, they do not move when the data are updated, and they show events that HB absorbs. The cost is a few points of errors found, except for the unemployment rate, where the threshold in points is the weak spot.
+
+**Limits.** The planted errors are simple and equally frequent, so the shares rank the rules and do not estimate how many real errors the review finds. Differences of one or two points should not be read as a ranking: they depend on which digits are swapped and on a few rows at the edge of each threshold.
+
 ## Bridge from air emissions accounts to inventories
 
 Eurostat publishes two national totals of greenhouse gas emissions. [Air emissions accounts](https://ec.europa.eu/eurostat/cache/metadata/en/env_ac_ainah_r2_sims.htm) follow the residence principle of the national accounts: they count what resident businesses and households emit, wherever they emit it. Emission inventories, reported under the UN climate convention (UNFCCC), largely follow the territory principle. The table `env_ac_aibrid_r2` explains the difference with this identity:
@@ -96,6 +135,7 @@ The script runs on [vtlengine](https://pypi.org/project/vtlengine/), which is li
   - *What the metadata says.* The [metadata of the regional demographic indicators](https://ec.europa.eu/eurostat/cache/metadata/en/demo_r_gind3_esms.htm) (last updated in March 2025) states that population data from 2021 take into account the 2021 census round. Bulgaria, Croatia and Poland are among the Member States that revised their population series between the 2011 and 2021 censuses, and the revisions were released in 2024. Breaks caused by major revisions are not flagged, because the series is recalculated backwards.
   - *What the data shows.* This is an inference from the data, not a statement of the metadata. The land area in `reg_area3` is constant from 2018, so the fall comes from the population. Density multiplied by land area gives the population behind the density. For 2021 it is above the average of the two 1 January populations published in `demo_r_d2jan`: by 6.5 % in Bulgaria, 4.4 % in Croatia, 2.5 % in Poland and 1.9 % in Greece. For 2022 the two differ by 0.11 % at most (Greece), which is within the rounding of the density. The density up to 2021 therefore seems to rest on the population before the revision, while the population table has been revised. The metadata says that indicators are revised with the population, and does not mention this difference. It has not been checked against an earlier download of the data.
   - *Greece.* It shows the same pattern, but it is not among the countries the metadata lists as having revised their series. The metadata does not explain its fall.
+- **Densities of 2020 equal to those of 2019.** In the data of December 2026, every density published for 2020 equals the one for 2019 in 23 of the 27 Member States, at country, NUTS 1 and NUTS 2 level: 290 of 360 units, against 8 to 36 in the other years. The populations in `demo_r_d2jan` do not explain it. For 168 of the 196 NUTS 2 regions concerned they imply a change large enough to show in a density with one decimal. Only the values of Ireland, Romania and part of Poland are flagged, as estimated, and the metadata does not mention the repetition. No rule of the pipeline reports it, because a repeated value is a change of zero.
 
 - **Two totals for the same country.** In 2024 the greenhouse gas accounts exceed the inventory total by 214 % in Malta and 135 % in Denmark. Eurostat attributes the Danish gap in CO2 emissions to [a very large shipping company](https://ec.europa.eu/eurostat/statistics-explained/index.php/Greenhouse_gas_emission_accounts). In Czechia, Slovenia and Austria the accounts are below the inventories. For the EU27 the gap is 8.9 %.
 - **Large adjustments in a few countries.** `ADJ_SD` reached 14.8 % of the inventory total in Iceland (2023), 10.2 % in Slovenia and 9.8 % in Croatia. In Iceland it fell to 0.7 % the year after, the largest jump in the table.
@@ -104,7 +144,7 @@ The script runs on [vtlengine](https://pypi.org/project/vtlengine/), which is li
 
 - The density map uses a logarithmic colour scale, because a few city regions are more than a hundred times denser than the least populated ones.
 - Outermost regions are outside the map frame. Their values are in the table below each map.
-- The thresholds of the plausibility review are judgement calls, not official Eurostat validation rules. For the GDP index and the population density the change is relative. In the data of December 2026 the spread of the changes in the index grows with its level when it is measured in index points, and not when it is measured in percent. The 99th percentile of the changes is 7 points for an index below 75, 10 points between 75 and 150 and 23 points from 150; in percent it is 12 %, 9 % and 11 %. A threshold in index points would flag almost only the richest regions. The 15 % threshold leaves 11 of 3,276 changes to review. The density threshold is the one used for population and leaves 35 of 3,234 changes, 9 of them flagged as a break in series.
+- The thresholds of the plausibility review are judgement calls, not official Eurostat validation rules. [A test with planted errors](#testing-the-year-on-year-review) compares them with a method used in official statistics. For the GDP index and the population density the change is relative. In the data of December 2026 the spread of the changes in the index grows with its level when it is measured in index points, and not when it is measured in percent. The 99th percentile of the changes is 7 points for an index below 75, 10 points between 75 and 150 and 23 points from 150; in percent it is 12 %, 9 % and 11 %. A threshold in index points would flag almost only the richest regions. The 15 % threshold leaves 11 of 3,276 changes to review. The density threshold is the one used for population and leaves 35 of 3,234 changes, 9 of them flagged as a break in series.
 - The emissions bridge covers total greenhouse gases only: no other pollutants and no breakdown by economic activity.
 - The bridge rules test the published figures against each other. They cannot tell whether an item is correct, only whether the items fit together.
 
