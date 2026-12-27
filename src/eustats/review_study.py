@@ -13,6 +13,7 @@ Run it with `python -m eustats.review_study`.
 from __future__ import annotations
 
 import argparse
+from bisect import bisect_left
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -28,6 +29,8 @@ from eustats.quality import DBT_PROJECT
 SEED = 1986
 # Copies of the data the errors are spread over: about 1 % of the values are wrong in each.
 BATCHES = 100
+# The kinds of error that some rules find and others miss.
+TELLING_KINDS = ("digits swapped", "row shifted")
 
 # A rule gives every change a score and flags the scores above its cutoff.
 Scores = Callable[[np.ndarray], np.ndarray]
@@ -85,11 +88,14 @@ def fixed_scores(values: np.ndarray, relative: bool = True) -> np.ndarray:
     return np.abs(current / previous - 1 if relative else current - previous)
 
 
-def hb_scores(values: np.ndarray, u: float = 0.5, a: float = 0.05) -> np.ndarray:
+def hb_scores(
+    values: np.ndarray, u: float = 0.5, a: float = 0.05, tail: float = 0.25
+) -> np.ndarray:
     """Distance of each effect from the median, in units of the quartile distance on its side.
 
     The paper flags the effects outside (E_M - C d_Q1, E_M + C d_Q3): those are the scores
-    above C. As in the paper, median and quartiles belong to one pair of years. `values` may be
+    above C. As in the paper, median and quartiles belong to one pair of years. A `tail` of 0.1
+    replaces the quartiles with the 10th and 90th percentiles, a later variant. `values` may be
     a stack of copies of one table, with the same cells missing in all of them.
     """
     previous, current = values[..., :-1], values[..., 1:]
@@ -104,7 +110,7 @@ def hb_scores(values: np.ndarray, u: float = 0.5, a: float = 0.05) -> np.ndarray
         median = np.median(ratio, axis=-1, keepdims=True)
         symmetric = np.where(ratio < median, 1 - median / ratio, ratio / median - 1)
         effect = symmetric * np.maximum(before, after) ** u
-        q1, middle, q3 = np.quantile(effect, [0.25, 0.5, 0.75], axis=-1, keepdims=True)
+        q1, middle, q3 = np.quantile(effect, [tail, 0.5, 1 - tail], axis=-1, keepdims=True)
         distance = effect - middle
         spread = np.maximum(np.where(distance < 0, middle - q1, q3 - middle), np.abs(a * middle))
         with np.errstate(divide="ignore", invalid="ignore"):
@@ -209,6 +215,7 @@ def rules_for(series: Series, rows: int | None = None) -> dict[str, tuple[Scores
     if not series.relative:
         candidates["fixed threshold, relative"] = defined(fixed_scores)
     candidates["HB, U = 0"] = defined(lambda values: hb_scores(values, u=0))
+    candidates["HB, U = 0, P10-P90"] = defined(lambda values: hb_scores(values, u=0, tail=0.1))
     candidates["HB, U = 0.5"] = defined(lambda values: hb_scores(values, u=0.5))
 
     in_use = rows is None
@@ -248,6 +255,67 @@ def detection_table(series: Series, rows: int | None = None) -> pd.DataFrame:
     return table
 
 
+def rows_to_match(series: Series) -> pd.DataFrame:
+    """Rows to review with which a relative threshold finds as many errors as each HB rule."""
+    rules = rules_for(series)
+    name = "fixed threshold" if series.relative else "fixed threshold, relative"
+    threshold = rules.pop(name)[0]
+    scores = threshold(series.values)
+    errors = plant_errors(series, np.random.default_rng(SEED))
+    table = []
+    for rule in (rule for rule in rules if rule.startswith("HB")):
+        row = {"rule": rule}
+        for kind in TELLING_KINDS:
+
+            def found(scored: tuple[Scores, float], wrong: np.ndarray = errors[kind]) -> int:
+                return int(find_errors(series.values, wrong, {name: scored})[name].sum())
+
+            row[kind] = bisect_left(
+                range(np.count_nonzero(~np.isnan(scores))),
+                found(rules[rule]),
+                key=lambda rows, found=found: found((threshold, cutoff_for(scores, rows))),
+            )
+        table.append(row)
+    return pd.DataFrame(table)
+
+
+def found_by_year(series: Series) -> pd.DataFrame:
+    """Share of the telling errors found, by the year of the altered value, in percent."""
+    years = np.broadcast_to(series.years, series.values.shape)
+    return _found_in(series, {year: years == year for year in series.years})
+
+
+def found_by_level(series: Series) -> pd.DataFrame:
+    """Share of the telling errors found, by the level of the value before it was altered."""
+    return _found_in(series, thirds(series.values))
+
+
+def _found_in(series: Series, groups: dict) -> pd.DataFrame:
+    rules = rules_for(series)
+    errors = plant_errors(series, np.random.default_rng(SEED))
+    planted = [~np.isnan(errors[kind]) for kind in TELLING_KINDS]
+    found = [find_errors(series.values, errors[kind], rules) for kind in TELLING_KINDS]
+    return pd.DataFrame(
+        {"rule": name}
+        | {
+            group: 100
+            * sum((hits[name] & cells).sum() for hits in found)
+            / sum((made & cells).sum() for made in planted)
+            for group, cells in groups.items()
+        }
+        for name in rules
+    )
+
+
+def thirds(values: np.ndarray) -> dict[str, np.ndarray]:
+    low, high = np.nanquantile(values, [1 / 3, 2 / 3])
+    return {
+        "lowest third": values <= low,
+        "middle third": (values > low) & (values <= high),
+        "highest third": values > high,
+    }
+
+
 def usual_cutoffs(series: Series) -> pd.DataFrame:
     """Rows to review with the values of C found in the literature, for U = 0.5."""
     scores = hb_scores(series.values, u=0.5)
@@ -263,15 +331,9 @@ def rows_by_year(series: Series) -> pd.DataFrame:
 
 def rows_by_level(series: Series) -> pd.DataFrame:
     """Rows to review by the level of the indicator in the first of the two years."""
-    before = series.values[:, :-1]
-    low, high = np.nanquantile(before, [1 / 3, 2 / 3])
-    thirds = {
-        "lowest third": before <= low,
-        "middle third": (before > low) & (before <= high),
-        "highest third": before > high,
-    }
+    groups = thirds(series.values[:, :-1])
     return pd.DataFrame(
-        {"rule": name} | {third: int((flagged & cells).sum()) for third, cells in thirds.items()}
+        {"rule": name} | {third: int((flagged & cells).sum()) for third, cells in groups.items()}
         for name, flagged in _flagged(series).items()
     )
 
@@ -295,6 +357,9 @@ def main(argv: list[str] | None = None) -> int:
             ("Rows to review at the usual values of C, U = 0.5, every year", usual_cutoffs(series)),
             ("Errors found (%), as many rows to review as now", detection_table(series)),
             ("Errors found (%), 100 rows to review", detection_table(series, rows=100)),
+            ("Rows a relative threshold needs to find as many as HB", rows_to_match(series)),
+            ("Swapped digits and shifted rows found (%) by year", found_by_year(series)),
+            ("The same by level of the indicator", found_by_level(series)),
             ("Rows to review by year", rows_by_year(series)),
             ("Rows to review by level of the indicator", rows_by_level(series)),
         ):

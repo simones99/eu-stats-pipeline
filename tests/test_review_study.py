@@ -23,6 +23,29 @@ def test_hb_scores_follow_the_1986_paper():
     assert study.hb_scores(values, u=0.5)[:, 0] == pytest.approx([2.25, 1, 0, 1, 5.83874], rel=1e-5)
 
 
+def test_hb_scores_can_use_the_tenth_and_ninetieth_percentiles():
+    # Same symmetric ratios as above: P10 = -0.25 + 0.4 * 0.1389 = -0.19444 and P90 = 0.34.
+    values = column((100, 80), (100, 90), (100, 100), (100, 110), (100, 150))
+    scores = study.hb_scores(values, u=0, tail=0.1)[:, 0]
+    assert scores == pytest.approx([1.28571, 0.57143, 0, 0.29412, 1.47059], rel=1e-4)
+
+
+def test_hb_scores_have_a_floor_when_the_median_effect_is_not_zero():
+    # Ratios 0.8, 0.9, 1.1, 1.2 with median 1: the two middle effects, -0.1111 and 0.1, give a
+    # median effect of -0.00556. With A = 100 the floor is 0.5556, above both quartile distances.
+    values = column((100, 80), (100, 90), (100, 110), (100, 120))
+    scores = study.hb_scores(values, u=0, a=100)[:, 0]
+    assert scores == pytest.approx([0.44, 0.19, 0.19, 0.37], rel=1e-6)
+
+
+def test_the_floor_of_the_paper_does_not_act_even_when_the_median_effect_is_far_from_zero():
+    # Effects -1, -1, 0.5, 0.5: the median is -0.25 and both quartiles are 0.75 away from it.
+    # The effects are negative below the median ratio and positive above, so a floor of
+    # A * |E_M| with A up to 1 is never larger than the distance of the quartiles.
+    values = column((100, 50), (100, 50), (100, 150), (100, 150))
+    assert study.hb_scores(values, u=0)[:, 0] == pytest.approx([1, 1, 1, 1])
+
+
 def test_hb_scores_use_the_quartiles_of_each_pair_of_years():
     first = column((100, 80), (100, 90), (100, 100), (100, 110), (100, 150))
     second = first[:, 1:] * np.array([[1.0], [1.3], [1.4], [1.5], [3.0]])
@@ -114,13 +137,12 @@ def test_an_error_is_found_when_a_change_on_either_side_of_it_is_flagged():
     # One region doubles for one year. The other stays flat, and its error of 1 % is too small.
     values = np.full((2, 4), 100.0)
     wrong = np.full((2, 4), NAN)
-    wrong[0, 1], wrong[0, 3], wrong[1, 2] = 200.0, 200.0, 101.0
+    # The first year only has a change out of it, the last one only a change into it.
+    wrong[0, 0], wrong[0, 1], wrong[0, 3], wrong[1, 2] = 200.0, 200.0, 200.0, 101.0
     found = study.find_errors(
         values, wrong, {"fixed": (study.fixed_scores, 0.15)}, batches=5, seed=1
     )
-    assert np.array_equal(
-        found["fixed"], [[False, True, False, True], [False, False, False, False]]
-    )
+    assert np.array_equal(found["fixed"], [[True, True, False, True], [False, False, False, False]])
 
 
 def synthetic(values, **changes) -> study.Series:
@@ -163,9 +185,30 @@ def test_a_threshold_in_points_is_also_compared_as_a_relative_change():
         "fixed threshold",
         "fixed threshold, relative",
         "HB, U = 0",
+        "HB, U = 0, P10-P90",
         "HB, U = 0.5",
     ]
     assert "fixed threshold, relative" not in study.rules_for(synthetic(growing()))
+
+
+def test_every_rule_scores_the_changes_as_its_name_says():
+    values = growing()
+    rules = study.rules_for(synthetic(values, relative=False, threshold=5))
+    for name, expected in {
+        "fixed threshold": values[:, 1:] - values[:, :-1],
+        "fixed threshold, relative": values[:, 1:] / values[:, :-1] - 1,
+        "HB, U = 0": study.hb_scores(values, u=0),
+        "HB, U = 0, P10-P90": study.hb_scores(values, u=0, tail=0.1),
+        "HB, U = 0.5": study.hb_scores(values, u=0.5),
+    }.items():
+        assert rules[name][0](values) == pytest.approx(np.abs(expected)), name
+
+
+def test_the_usual_cutoffs_are_counted_with_the_size_weight():
+    values = growing()
+    weighted = study.hb_scores(values, u=0.5)
+    table = study.usual_cutoffs(synthetic(values)).set_index("C")["rows"]
+    assert table[4] == (weighted > 4).sum() != (study.hb_scores(values, u=0) > 4).sum()
 
 
 def test_years_in_which_the_quartiles_coincide_are_left_out_for_every_rule():
@@ -222,6 +265,57 @@ def test_rows_to_review_are_split_by_year_and_by_level_of_the_indicator():
     by_level = study.rows_by_level(series)
     assert list(by_level.columns) == ["rule", "lowest third", "middle third", "highest third"]
     assert (by_level.drop(columns="rule").sum(axis=1) == in_use).all()
+
+
+def one_jump() -> study.Series:
+    """Quiet series, except that the largest region doubles in 2019."""
+    start = np.linspace(100, 1000, 60)[:, np.newaxis]
+    noise = np.random.default_rng(7).normal(1, 0.002, (60, 5))
+    values = np.hstack([start, start * np.cumprod(noise, 1)])
+    values[-1, 4:] *= 2
+    return synthetic(values)
+
+
+def test_a_row_to_review_is_counted_in_its_year_and_at_its_level():
+    by_year = study.rows_by_year(one_jump()).set_index("rule")
+    by_level = study.rows_by_level(one_jump()).set_index("rule")
+    for rule in by_year.index:
+        assert list(by_year.loc[rule]) == [0, 0, 0, 1, 0], rule
+        assert list(by_level.loc[rule]) == [0, 0, 1], rule
+
+
+def test_errors_found_are_split_by_the_year_and_the_level_of_the_altered_value():
+    # In 2017 every region but the largest third changes at random by up to a half, so an error
+    # there hides among the others from HB, which uses the quartiles of the year.
+    values = one_jump().values
+    values[:40, 2] *= np.random.default_rng(3).uniform(0.7, 1.4, 40)
+    series = synthetic(values, threshold=0.3)
+    by_year = study.found_by_year(series).set_index("rule")
+    assert list(by_year.columns) == [2015, 2016, 2017, 2018, 2019, 2020]
+    assert by_year.loc["HB, U = 0", 2017] < by_year.loc["HB, U = 0", 2020] - 20
+    by_level = study.found_by_level(series).set_index("rule")
+    assert list(by_level.columns) == ["lowest third", "middle third", "highest third"]
+    # Weighted by year or by level, the shares give the same total.
+    planted = study.plant_errors(series, np.random.default_rng(study.SEED))
+    cells = sum(~np.isnan(planted[kind]) for kind in study.TELLING_KINDS)
+    total = (by_year * cells.sum(axis=0)).sum(axis=1)
+    thirds = [cells[third].sum() for third in study.thirds(series.values).values()]
+    assert (by_level * thirds).sum(axis=1).to_numpy() == pytest.approx(total.to_numpy())
+
+
+def test_the_rows_a_threshold_needs_are_the_fewest_that_find_as_many_errors_as_hb():
+    series = one_jump()
+    needed = study.rows_to_match(series).set_index("rule")
+    assert list(needed.index) == ["HB, U = 0", "HB, U = 0, P10-P90", "HB, U = 0.5"]
+    hb = study.detection_table(series).set_index("rule")
+    for rule in needed.index:
+        for kind in study.TELLING_KINDS:
+            rows = needed.loc[rule, kind]
+            with_rows, one_less = (
+                study.detection_table(series, rows=n).set_index("rule").loc["fixed threshold", kind]
+                for n in (rows, rows - 1)
+            )
+            assert one_less < hb.loc[rule, kind] <= with_rows, (rule, kind)
 
 
 def test_the_study_prints_every_reviewed_indicator_and_changes_nothing(run, capsys):
