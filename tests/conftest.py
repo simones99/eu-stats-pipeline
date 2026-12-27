@@ -19,15 +19,19 @@ def run(tmp_path_factory):
 
 @pytest.fixture
 def run_with(tmp_path, monkeypatch):
-    """Run the offline pipeline on bridge data edited on purpose.
+    """Run the offline pipeline on data edited on purpose, by default the emissions bridge.
 
-    `edits` maps (geo, item, year) to a new published value, or to None to drop the row.
+    `edits` maps (geo, item, year) to a new published value, or to None to drop the row. The
+    item is the bridge item, or the unit for the population.
     """
+    item_columns = {"emissions_bridge": "indic_env", "population": "unit"}
 
-    def _run(edits: dict[tuple[str, str, int], str | None]) -> tuple[int, Paths]:
+    def _run(
+        edits: dict[tuple[str, str, int], str | None], table: str = "emissions_bridge"
+    ) -> tuple[int, Paths]:
         fixtures = tmp_path / "fixtures"
         shutil.copytree(FIXTURES, fixtures)
-        path = fixtures / "emissions_bridge.csv"
+        path = fixtures / f"{table}.csv"
         with path.open(encoding="utf-8", newline="") as handle:
             reader = csv.DictReader(handle)
             rows, columns = list(reader), reader.fieldnames
@@ -36,7 +40,7 @@ def run_with(tmp_path, monkeypatch):
             writer = csv.DictWriter(handle, columns)
             writer.writeheader()
             for row in rows:
-                cell = (row["geo"], row["indic_env"], int(row["TIME_PERIOD"]))
+                cell = (row["geo"], row[item_columns[table]], int(row["TIME_PERIOD"]))
                 value = pending.pop(cell, row["OBS_VALUE"])
                 if value is not None:
                     writer.writerow(row | {"OBS_VALUE": value})
